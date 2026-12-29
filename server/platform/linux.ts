@@ -31,7 +31,7 @@ const typer = (): 'uinput' | 'wtype' | 'xdotool' => {
   const usable = { uinput: uinputReady, wtype: () => wayland() && has('wtype'), xdotool: () => has('xdotool') && (!wayland() || !uinputReady()) }
   const order = wayland() ? (['uinput', 'wtype', 'xdotool'] as const) : (['xdotool', 'uinput'] as const)
   const tool = order.find((t) => usable[t]())
-  if (!tool) throw new Error('This computer cannot send keys yet. Run install-ubuntu.sh.')
+  if (!tool) throw new Error('This computer cannot send keys yet. Restart the computer, or install the Control Panel .deb package.')
   return tool
 }
 
@@ -42,7 +42,11 @@ async function eachInput(target: string, fn: (index: string) => Promise<unknown>
   await Promise.all(inputs.map((i) => fn(String(i.index))))
 }
 
+const SONG_FIELDS = ['playerInstance', 'status', 'title', 'artist', 'album', 'position', 'mpris:length', 'mpris:artUrl']
+
 export function linux(): Backend {
+  let player = '' // the instance that nowPlaying() found
+  const only = (): string[] => (player ? ['-p', player] : [])
   const keyboard = new Helper('python3', ['-I', '-u', '-c', UINPUT_PY], 'The key helper')
   return {
     async audio(): Promise<AudioState> {
@@ -78,8 +82,19 @@ export function linux(): Backend {
       for (const i of await list('sink-inputs')) await pactl('move-sink-input', String(i.index), id).catch(() => {})
     },
     async media(cmd) {
-      await run('playerctl', [{ playpause: 'play-pause', next: 'next', prev: 'previous', stop: 'stop' }[cmd]])
+      await run('playerctl', [...only(), { playpause: 'play-pause', next: 'next', prev: 'previous', stop: 'stop' }[cmd]])
     },
+    async nowPlaying() {
+      const out = await run('playerctl', ['-a', 'metadata', '--format', SONG_FIELDS.map((f) => `{{${f}}}`).join('\x1f') + '\x1e'], 3000).catch(() => '')
+      const songs = out.split('\x1e').map((r) => r.replace(/^\n/, '').split('\x1f')).filter((f) => f.length === SONG_FIELDS.length)
+      // The player that plays wins. Else keep the last one, so that pause does not change the player.
+      const f = songs.find((s) => s[1] === 'Playing') || songs.find((s) => s[0] === player) || songs[0]
+      player = f ? f[0] : ''
+      if (!f || f[1] === 'Stopped' || !f[2]) return null
+      const sec = (v: string): number | null => (/^\d+$/.test(v) ? Math.round(+v / 1e6) : null)
+      return { title: f[2], artist: f[3], album: f[4], playing: f[1] === 'Playing', position: sec(f[5]), duration: sec(f[6]) || null, artUrl: f[7] }
+    },
+    async seek(seconds) { await run('playerctl', [...only(), 'position', String(Math.round(seconds))]) },
     async hotkey(combo) {
       const { mods, key } = parseCombo(combo, false)
       const tool = typer()
@@ -161,8 +176,8 @@ export function linux(): Backend {
     ram: osRam,
     async notes() {
       const n: string[] = []
-      if (!has('pactl')) n.push('Volume control needs pulseaudio-utils. Run install-ubuntu.sh.')
-      if (!has('playerctl')) n.push('Media buttons need playerctl. Run install-ubuntu.sh.')
+      if (!has('pactl')) n.push('Volume control needs pulseaudio-utils. Install the Control Panel .deb package.')
+      if (!has('playerctl')) n.push('Media buttons need playerctl. Install the Control Panel .deb package.')
       try { typer() } catch (e) { n.push((e as Error).message) }
       return n
     },

@@ -71,6 +71,25 @@ export const EMPTY_STATE: PanelState = {
   sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null }
 }
 
+export interface Song {
+  title: string
+  artist: string
+  album: string
+  playing: boolean
+  /** Seconds. null = the player does not tell */
+  position: number | null
+  duration: number | null
+  artUrl?: string
+}
+
+export interface DeviceStatus {
+  state: 'waiting' | 'working' | 'ready' | 'deskthing' | 'error'
+  message: string
+  brightness: number
+  autostart: boolean
+  version: string
+}
+
 export interface Program { name: string; target: string }
 
 export const SLOTS = 12

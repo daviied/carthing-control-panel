@@ -1,16 +1,17 @@
-import { DeskThing } from '@deskthing/client'
-import { DEVICE_CLIENT } from '@deskthing/types'
+import { link } from '#link'
+import { Song } from '../shared/types'
 import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, SLOTS, Target, targetName, Tile } from '../shared/types'
 import { iconSvg } from '../shared/icons'
 import './style.css'
 
-const send = (type: string, payload: unknown = {}): void => DeskThing.send({ type, payload } as any)
-// These controls are for the panel. The back button and the settings button keep their DeskThing functions.
-DeskThing.overrideKeys(['wheel', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Enter'])
+const send = link.send
 
 let config: Config | null = null
 let state: PanelState = EMPTY_STATE
-let song: { track_name?: string; artist?: string; thumbnail?: string | null; is_playing?: boolean } | null = null
+let song: Song | null = null
+let songAt = 0 // when the position was correct
+let art = ''
+let showMusic = false
 let page = 0
 let dial: Target = 'master'
 let asking: string | null = null
@@ -106,13 +107,14 @@ function buildTile(t: Tile): HTMLElement {
   }
   if (a.type === 'nowplaying') {
     b.classList.add('song')
-    const art = el('img', 'art') as HTMLImageElement
-    art.onerror = () => { art.style.display = 'none' }
-    b.insertBefore(art, top)
+    const img = el('img', 'art') as HTMLImageElement
+    img.onerror = () => { img.style.display = 'none' }
+    b.insertBefore(img, top)
+    if (link.standalone) b.onclick = () => setMusic(true)
     updaters.push(() => {
-      setText(label, song?.track_name ? `${song.track_name}${song.artist ? ' · ' + song.artist : ''}` : t.label)
-      const src = song?.thumbnail ? DeskThing.formatImageUrl(song.thumbnail) : ''
-      if (art.getAttribute('src') !== src) { art.setAttribute('src', src); art.style.display = src ? '' : 'none' }
+      setText(label, song ? `${song.title}${song.artist ? ' · ' + song.artist : ''}` : t.label)
+      const src = song ? art : ''
+      if (img.getAttribute('src') !== src) { img.setAttribute('src', src); img.style.display = src ? '' : 'none' }
     })
     return b
   }
@@ -154,7 +156,7 @@ function mixerTiles(): Tile[] {
   for (const a of state.audio.apps) list.push(t('app:' + a.name, 'app-window', COLORS[4 + (list.length % 4)], list.length))
   return list.slice(0, SLOTS)
 }
-const mixerSignature = (): string => (config!.pages[page].kind === 'mixer' ? mixerTiles().map((t) => t.id).join('|') : '')
+const mixerSignature = (): string => (!showMusic && config!.pages[page].kind === 'mixer' ? mixerTiles().map((t) => t.id).join('|') : '')
 
 function message(text: string, button?: string): void {
   const e = el('div', 'empty')
@@ -179,17 +181,19 @@ function render(): void {
   page = Math.min(page, config.pages.length - 1)
   // Always four places, so each tab stays below its preset button.
   for (let i = 0; i < 4; i++) {
-    const b = el('button', i === page ? 'on' : '') as HTMLButtonElement
+    const b = el('button', i === page && !showMusic ? 'on' : '') as HTMLButtonElement
     b.textContent = config.pages[i] ? config.pages[i].name : ''
     b.disabled = !config.pages[i]
     b.onclick = () => go(i)
     tabs.appendChild(b)
   }
-  const gear = el('button', 'gear', iconSvg('settings'))
-  gear.setAttribute('aria-label', 'Open the editor on the computer')
-  gear.onclick = () => send('cp-editor')
-  tabs.appendChild(gear)
+  // DeskThing keeps the fifth button, thus the corner opens the editor there. The desktop app uses it for music.
+  const corner = el('button', 'gear' + (showMusic ? ' on' : ''), iconSvg(link.standalone ? 'music' : 'settings'))
+  corner.setAttribute('aria-label', link.standalone ? 'Music' : 'Open the editor on the computer')
+  corner.onclick = () => (link.standalone ? setMusic(!showMusic) : send('cp-editor'))
+  tabs.appendChild(corner)
 
+  if (showMusic) { buildMusic(grid); return update() }
   const p = config.pages[page]
   mixerKey = mixerSignature()
   const tiles = p.kind === 'mixer' ? mixerTiles() : p.tiles
@@ -210,9 +214,68 @@ function update(): void {
   if (ico.dataset.icon !== icon) { ico.dataset.icon = icon; ico.innerHTML = iconSvg(icon) }
 }
 
+function setMusic(on: boolean): void {
+  if (!config || showMusic === on) return
+  showMusic = on
+  render()
+}
+
+const clock = (s: number): string => `${Math.floor(s / 60)}:${('0' + Math.floor(s % 60)).slice(-2)}`
+const position = (): number => {
+  if (!song || song.position === null) return 0
+  const p = song.position + (song.playing ? (Date.now() - songAt) / 1000 : 0)
+  return song.duration ? Math.min(p, song.duration) : p
+}
+function buildMusic(grid: HTMLElement): void {
+  const m = el('div', 'music', `<div class="cover"><img><div class="none">${iconSvg('music')}</div></div>
+<div class="info"><div class="title"></div><div class="artist"></div><div class="album"></div>
+<div class="seek"><div class="line"><div></div></div></div><div class="times"><span></span><span></span></div>
+<div class="keys"><div role="button" aria-label="Previous">${iconSvg('skip-back')}</div><div role="button" class="play" aria-label="Play or pause"></div><div role="button" aria-label="Next">${iconSvg('skip-forward')}</div></div></div>`)
+  grid.appendChild(m)
+  const q = (s: string): HTMLElement => m.querySelector(s) as HTMLElement
+  const keys = m.querySelectorAll('.keys > div')
+  const media = (cmd: string): void => send('cp-media', { cmd })
+  const toggle = (): void => {
+    if (song) { song.position = Math.round(position()); songAt = Date.now(); song.playing = !song.playing }
+    media('playpause')
+    update()
+  }
+  ;(keys[0] as HTMLElement).onclick = () => media('prev')
+  ;(keys[1] as HTMLElement).onclick = toggle
+  ;(keys[2] as HTMLElement).onclick = () => media('next')
+  q('.seek').onclick = (e) => {
+    if (!song || !song.duration) return
+    const r = q('.line').getBoundingClientRect()
+    song.position = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * song.duration
+    songAt = Date.now()
+    send('cp-seek', { seconds: song.position })
+    update()
+  }
+  const img = q('img') as HTMLImageElement
+  let shown = ''
+  updaters.push(() => {
+    const src = song ? art : ''
+    if (img.getAttribute('src') !== src) img.setAttribute('src', src)
+    img.style.display = src ? '' : 'none'
+    setText(q('.title'), song ? song.title : 'Nothing is playing')
+    setText(q('.artist'), song ? song.artist : 'Start music on your computer')
+    setText(q('.album'), song ? song.album : '')
+    const known = !!song && !!song.duration && song.position !== null
+    q('.seek').style.visibility = q('.times').style.visibility = known ? '' : 'hidden'
+    if (known) {
+      q('.line > div').style.transform = `scaleX(${position() / song!.duration!})`
+      setText(m.querySelectorAll('.times span')[0] as HTMLElement, clock(position()))
+      setText(m.querySelectorAll('.times span')[1] as HTMLElement, clock(song!.duration!))
+    }
+    const icon = song && song.playing ? 'pause' : 'play'
+    if (shown !== icon) { shown = icon; keys[1].innerHTML = iconSvg(icon) }
+  })
+}
+
 function go(i: number): void {
-  if (!config || !config.pages[i] || i === page) return
+  if (!config || !config.pages[i] || (i === page && !showMusic)) return
   page = i
+  showMusic = false
   asking = null
   render()
 }
@@ -256,29 +319,37 @@ document.addEventListener('wheel', (e) => {
 }, { passive: false })
 document.addEventListener('keydown', (e) => {
   const digit = /^Digit([1-4])$/.exec(e.code)
-  if (!digit && e.code !== 'Enter') return
+  const own = digit || e.code === 'Enter' || (link.standalone && (e.code === 'KeyM' || e.code === 'Escape'))
+  if (!own) return
   e.preventDefault()
   if (e.repeat) return
   if (digit) go(+digit[1] - 1)
+  else if (e.code === 'KeyM') setMusic(!showMusic)
+  else if (e.code === 'Escape') { if (showMusic) setMusic(false); else go(0) }
+  else if (showMusic) (document.querySelector('.play') as HTMLElement).click()
   else muteDial()
 })
 document.addEventListener('contextmenu', (e) => e.preventDefault())
 // Buttons must not keep the focus, or a dial press also presses the last button.
 document.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur())
 
-DeskThing.on('cp-config' as any, ((d: any) => { config = d.payload; render() }) as any)
-DeskThing.on('cp-state' as any, ((d: any) => {
+link.on('cp-config', (d) => { config = d; render() })
+link.on('cp-state', (d) => {
   const local = levelOf(state.audio, dial)
-  state = d.payload
+  state = d
   if (local && Date.now() < hold) { const l = levelOf(state.audio, dial); if (l) { l.volume = local.volume; l.muted = local.muted } }
   if (dial.startsWith('app:') && !levelOf(state.audio, dial)) dial = 'master'
   if (config && mixerSignature() !== mixerKey) render()
   else update()
-}) as any)
-DeskThing.on('cp-toast' as any, ((d: any) => toast(d.payload.text, d.payload.error)) as any)
-DeskThing.on(DEVICE_CLIENT.MUSIC, ((d: any) => { if (d.payload) { song = d.payload; update() } }) as any)
+})
+link.on('cp-toast', (d) => toast(d.text, d.error))
+link.on('cp-song', (d) => { song = d; songAt = Date.now(); update() })
+link.on('cp-art', (d) => { art = d || ''; update() })
+link.onDown((down) => $('app').classList.toggle('down', down))
+if (link.standalone) setInterval(() => { if (showMusic) update() }, 500)
 
 const hello = (): void => send('cp-hello', { full: !config })
+link.onUp(() => send('cp-hello', { full: true }))
 render()
 hello()
 const retry = window.setInterval(() => (config ? clearInterval(retry) : hello()), 1500)

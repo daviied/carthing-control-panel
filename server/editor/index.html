@@ -22,6 +22,9 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding:
 header h1 { font-size: 18px; margin-right: auto; }
 #status { color: var(--dim); min-width: 70px; text-align: right; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; padding: 6px 20px 40px; max-width: 1280px; margin: auto; align-items: start; }
+#device-bar:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; max-width: 1240px; margin: 0 auto 12px; padding: 10px 14px; background: var(--tile); border-radius: 10px; width: calc(100% - 40px); }
+#device-bar .state { margin-right: auto; font-weight: 600; } #device-bar .state::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; background: var(--c); }
+#device-bar input[type=range] { width: 130px; margin: 0 0 0 8px; padding: 0; vertical-align: middle; accent-color: var(--hot); }
 #notes { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
 #notes p { background: #2b2414; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
 /* Same shape as the Car Thing screen */
@@ -76,13 +79,14 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
   <button id="reset" class="bad">Reset</button>
   <input type="file" id="file" accept=".json" hidden>
 </header>
+<div id="device-bar" hidden></div>
 <div id="notes"></div>
 <main>
   <section>
     <div id="device"><div id="tabs"></div><div id="grid"></div></div>
     <div id="pagebar"></div>
     <p class="hint">Click an empty space to add a button. Drag a button to move it. Changes save immediately.</p>
-    <p class="hint">Car Thing: the four top buttons select a page. The dial changes the volume. Press the dial to mute. Tap a volume button to move the dial to it.</p>
+    <p class="hint" id="help">Car Thing: the four top buttons select a page. The dial changes the volume. Press the dial to mute. Tap a volume button to move the dial to it.</p>
   </section>
   <aside id="side"></aside>
 </main>
@@ -91,7 +95,7 @@ const $ = (id) => document.getElementById(id)
 const api = async (method, path, body) => {
   let r
   try { r = await fetch('/api/' + path, { method, headers: { 'x-control-panel': '1' }, body: body === undefined ? undefined : JSON.stringify(body) }) }
-  catch { throw new Error('No connection. Make sure that DeskThing runs.') }
+  catch { throw new Error('No connection. Make sure that the app runs.') }
   const d = await r.json()
   if (!r.ok) throw new Error(d.error)
   return d
@@ -387,11 +391,36 @@ function drawSide() {
     msg)
 }
 
+// ---- Car Thing connection (desktop app only)
+function deviceBar() {
+  const bar = $('device-bar'); bar.hidden = false
+  const state = h('span', { className: 'state', role: 'status' })
+  const range = h('input', { type: 'range', min: 1, max: 100, 'aria-label': 'Brightness' })
+  const auto = h('input', { type: 'checkbox' })
+  const restart = h('button', {}, 'Restart screen')
+  const show = (d) => {
+    state.textContent = d.message
+    state.style.setProperty('--c', { ready: '#4cd787', working: '#ffb02e', waiting: '#59616d' }[d.state] || '#ff6b5e')
+    if (document.activeElement !== range) range.value = d.brightness
+    auto.checked = d.autostart; restart.disabled = d.state !== 'ready'
+  }
+  const set = (c) => api('POST', 'device', c).then(show, (e) => { $('status').textContent = e.message })
+  let t
+  range.oninput = () => { clearTimeout(t); t = setTimeout(() => set({ brightness: +range.value }), 120) }
+  range.onchange = () => range.blur()
+  auto.onchange = () => set({ autostart: auto.checked })
+  restart.onclick = () => set({ restart: true })
+  bar.replaceChildren(state, h('label', {}, 'Brightness', range), h('label', {}, auto, ' Start at login'), restart)
+  show(S.device)
+  setInterval(() => api('GET', 'device').then(show, () => show({ ...S.device, state: 'error', message: 'No connection to the app' })), 2000)
+}
+
 try {
   S = await api('GET', 'state')
   cfg = S.config; last = JSON.stringify(cfg)
   $('notes').replaceChildren(...S.notes.map((n) => h('p', {}, n)))
   draw()
+  if (S.device) { deviceBar(); $('help').textContent += ' The fifth button opens the music screen. The back button closes it.' }
 } catch (e) { $('status').textContent = e.message }
 </script>
 </body>

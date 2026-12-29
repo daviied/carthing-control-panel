@@ -52,6 +52,8 @@ export function mac(): Backend {
     },
     async setOutput(id) { await run(SWITCH, ['-t', 'output', '-s', id]) },
     async media(cmd) { await run('osascript', ['-l', 'JavaScript', '-e', mediaScript(MEDIA[cmd])]) },
+    async nowPlaying() { return null },
+    async seek() { throw new Error('Seek works only on Linux now') },
     async hotkey(combo) {
       const { mods, key } = parseCombo(combo, true)
       if (!key) throw new Error('Add a main key to the shortcut')

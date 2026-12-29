@@ -4,5 +4,5 @@
     "moduleResolution": "bundler", "strict": true, "skipLibCheck": true, "noEmit": true,
     "isolatedModules": true, "noUnusedLocals": true, "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "shared", "test"]
+  "include": ["src", "server", "desktop", "shared", "test"]
 }

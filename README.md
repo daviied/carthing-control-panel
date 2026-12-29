@@ -1,19 +1,29 @@
 # Car Thing Control Panel
 
-A DeskThing app. It makes the Spotify Car Thing a USB control panel for Windows, macOS, or Linux.
+Makes the Spotify Car Thing a USB control panel for your computer. On Ubuntu it is a complete desktop app and does not need DeskThing.
 
-## Install on Ubuntu
-1. Install DeskThing and start it one time. Then quit it.
-2. Get `install-ubuntu.sh` from the release and run it:
-   ```
-   bash install-ubuntu.sh
-   ```
-3. Start DeskThing, then open **Control Panel Editor** from the app menu.
+## Install on Ubuntu (22.04 or later, 64-bit Intel or AMD)
+The Car Thing must already have firmware with USB access (ADB). If DeskThing works on it, it is ready.
 
-The script installs the app in DeskThing, the tools for all features, and the permissions for keys and for the Car Thing. It adds two udev rules: `/etc/udev/rules.d/60-control-panel-keys.rules` and `60-car-thing.rules`. The first rule lets programs of the logged-in user send keys. Delete the file to remove this permission.
+1. Quit DeskThing and turn off its automatic start.
+2. Get the `.deb` file from the release.
+3. In the folder of the file, run:
+   ```
+   sudo apt install ./carthing-control-panel-*.deb
+   ```
+   This also installs all tools and permissions that the features need.
+4. Open **Car Thing Control Panel** from the app menu, and connect the Car Thing.
+
+The app stays in the tray and starts at login. Your buttons from the DeskThing version stay.
+
+### How it uses the Car Thing
+The app copies one web page into the memory of the Car Thing and mounts it over the DeskThing page. It does not write to the disk of the Car Thing. **Quit** in the tray, or a restart of the Car Thing, brings DeskThing back.
+
+To remove the app: `sudo apt remove carthing-control-panel`.
 
 ## Install on Windows and macOS
-1. Get `controlpanel-v1.1.0.zip`. Do not extract it.
+The panel runs as an app in DeskThing there.
+1. Get the `controlpanel-v*.zip` file. Do not extract it.
 2. In DeskThing, open Downloads > Add App > Upload Local File and select the zip file.
 3. Click **Initialize App**.
 4. Tap the gear on the Car Thing to open the editor on your computer.
@@ -22,7 +32,7 @@ The script installs the app in DeskThing, the tools for all features, and the pe
 The editor shows the same screen as the Car Thing. Changes go to the Car Thing immediately.
 - Click an empty space to add a button. The first function is **Launch a program**: select a program from the list. On Ubuntu, the button gets the icon of the program.
 - Drag a button to move it. Set its name, color, icon, or your own image.
-- You can also open the editor from the gear on the Car Thing, or at `http://localhost:8899`. If the port is in use, the app uses the next free port.
+- The editor is also at `http://localhost:8899`. If the port is in use, the app uses the next free port.
 
 ## Controls
 | Control | Function |
@@ -31,19 +41,22 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 | Dial | Change the volume |
 | Dial press | Mute |
 | Tap a volume button | Move the dial to that volume. Tap again to go back to the main volume |
-| Back and settings buttons | DeskThing functions |
+| Fifth top button | Ubuntu app: music screen. DeskThing: its settings |
+| Dial press on the music screen | Play or pause |
+| Back button | Ubuntu app: close the music screen, or go to page 1 |
 
-DeskThing also gets actions for volume, mute, microphone mute, and the editor. You can map them to buttons in DeskThing.
+In DeskThing, the panel also adds actions for volume, mute, microphone mute, and the editor. You can map them to buttons in DeskThing.
 
 ## What each system supports
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Main volume, mic mute | Yes | Yes | Install script |
+| Main volume, mic mute | Yes | Yes | Yes |
 | Volume for each app | Yes | No | Yes |
 | Change audio output | Yes | `brew install switchaudio-osx` | Yes |
-| Media keys | Yes | Accessibility permission | Install script |
-| Shortcuts and text | Yes | Accessibility permission | Install script. Text: US keyboard layout only on Wayland |
+| Media keys | Yes | Accessibility permission | Yes |
+| Shortcuts and text | Yes | Accessibility permission | Yes. Text: US keyboard layout only on Wayland |
 | Screenshot | Yes | Screen Recording permission | Yes |
+| Music screen | No | No | Yes |
 | GPU load | Yes | Yes | NVIDIA, AMD |
 | CPU temperature | No | No | Yes |
 
@@ -53,13 +66,17 @@ Windows does not let a normal app send keys to a window that runs as administrat
 - The config is in `~/.deskthing-control-panel/config.json`. Use Export and Import to copy it to a different computer.
 - The editor can run commands. Thus it accepts connections from this computer only, and it blocks requests from other web pages.
 - Import only config files that you trust. A button can run a command.
-- This app must run in DeskThing on the computer that it controls. It cannot run in Docker, because a container cannot control the computer.
+- The Car Thing connects to the app with a secret token, so other web pages cannot use the panel.
+- On Ubuntu, a udev rule lets programs of the logged-in user send keys.
+- The app cannot run in Docker, because a container cannot control the computer.
 
 ## Build
 ```
 npm install
-npm run build   # dist/controlpanel-v1.1.0.zip
-npm test
+npm start                 # run the desktop app
+npm run package:desktop   # dist-desktop/release/*.deb
+npm run build             # dist/controlpanel-v*.zip for DeskThing
+npm test                  # after "build"
 ```
-A push to `main` on GitHub tests all three systems and publishes the zip file as a release.
+A push to `main` on GitHub tests everything and publishes a release.
 To add an icon, add its lucide name in `scripts/icons.mjs` and run `npm run icons`.

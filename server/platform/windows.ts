@@ -24,6 +24,8 @@ export function windows(): Backend {
     setMute: (t, m) => fast.call('mute', { ...flow(t), value: m ? 1 : 0 }),
     setOutput: (id) => fast.call('output', { id }),
     media: (cmd) => fast.call('keys', { vks: [VK_MEDIA[cmd]] }),
+    async nowPlaying() { return null },
+    async seek() { throw new Error('Seek works only on Linux now') },
     async hotkey(combo) {
       const { mods, key } = parseCombo(combo, false)
       await fast.call('keys', { vks: [...mods.map((m) => VK_MOD[m]), ...(key ? [KEYS[key][0]] : [])] })

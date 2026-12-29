@@ -4,6 +4,7 @@ on:
   pull_request:
   workflow_dispatch:
 jobs:
+  # The panel as a DeskThing app, on all systems
   test:
     strategy:
       fail-fast: false
@@ -17,10 +18,31 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
-      - if: runner.os == 'Linux'
-        run: bash scripts/test-ubuntu.sh
+  # The desktop app for Ubuntu
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-22.04, ubuntu-24.04] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run package:desktop
+        env: { FAST: "${{ github.ref != 'refs/heads/main' && '1' || '' }}" }
+      - name: Install the package
+        run: sudo apt-get update -qq && sudo apt-get install -y ./dist-desktop/release/*.deb xvfb
+      - run: xvfb-run -a node scripts/test-desktop.mjs /usr/bin/carthing-control-panel
+        timeout-minutes: 3
+      - name: Test real key input
+        run: sudo modprobe uinput && sudo chmod 666 /dev/uinput && node scripts/test-keys.mjs
+        timeout-minutes: 2
+      - if: matrix.os == 'ubuntu-22.04'
+        uses: actions/upload-artifact@v4
+        with: { name: deb, path: dist-desktop/release/*.deb, compression-level: 0 }
   release:
-    needs: test
+    needs: [test, desktop]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -29,13 +51,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: deb, path: deb }
       - name: Set the repository address in the manifest
         run: |
           node -e "const f='deskthing/manifest.json',fs=require('fs'),m=JSON.parse(fs.readFileSync(f));m.repository=m.homepage='https://github.com/'+process.env.GITHUB_REPOSITORY;fs.writeFileSync(f,JSON.stringify(m,null,2))"
       - run: npm run build
-      - name: Publish the zip file
+      - name: Publish
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           tag="v$(node -p "require('./deskthing/manifest.json').version")"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Ubuntu: run install-ubuntu.sh. Other systems: install the zip file in DeskThing."
-          gh release upload "$tag" dist/*.zip dist/install-ubuntu.sh dist/latest.json --clobber
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Ubuntu: install the .deb file. It does not need DeskThing. Windows and macOS: install the zip file in DeskThing."
+          gh release upload "$tag" deb/*.deb dist/*.zip dist/latest.json --clobber

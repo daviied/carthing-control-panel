@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'node:http'
 import { AddressInfo } from 'node:net'
-import { COLORS, MAX_PAGES, SLOTS } from '../shared/types'
+import { COLORS, DeviceStatus, MAX_PAGES, SLOTS } from '../shared/types'
 import { ICONS } from '../shared/icons'
 import { KEYS } from '../shared/keys'
 import { cleanAction, defaultConfig } from '../shared/config'
@@ -24,13 +24,18 @@ const body = (req: IncomingMessage): Promise<any> => new Promise((resolve, rejec
   req.on('end', () => { try { resolve(JSON.parse(s)) } catch { reject(new Error('Bad JSON')) } })
 })
 
+export interface DesktopApi {
+  status(): DeviceStatus
+  set(change: any): Promise<DeviceStatus>
+}
+
 /**
  * The editor can run commands on this computer. Thus:
  * - it listens on 127.0.0.1 only
  * - it checks the Host header, to stop DNS rebinding
  * - API calls need a custom header, which other web pages cannot send
  */
-export async function startEditor(store: Store, panel: Panel, onChange: () => void, port = 8899): Promise<{ server: Server; url: string }> {
+export async function startEditor(store: Store, panel: Panel, onChange: () => void, desktop?: DesktopApi, port = 8899): Promise<{ server: Server; url: string }> {
   const server = createServer(async (req, res) => {
     const send = (code: number, type: string, data: string): void => {
       res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' })
@@ -49,8 +54,10 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
         const [audio, notes] = await Promise.all([
           panel.backend.audio().catch(() => panel.state.audio), panel.backend.notes().catch(() => [])
         ])
-        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS) })
+        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS), device: desktop?.status() || null })
       }
+      if (desktop && route === 'GET /api/device') return json(200, desktop.status())
+      if (desktop && route === 'POST /api/device') return json(200, await desktop.set(await body(req)))
       if (route === 'GET /api/programs') {
         const list = await panel.backend.programs()
         return json(200, list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })))

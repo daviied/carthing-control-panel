@@ -1,0 +1,132 @@
+import { Server } from 'node:http'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { Song } from '../shared/types'
+import { createBackend } from './platform'
+import { DesktopApi, startEditor } from './editor'
+import { Panel } from './panel'
+import { Store } from './store'
+
+export interface CoreOptions {
+  send: (type: string, payload: unknown) => void
+  /** Opens the editor for the user. Default: the browser. */
+  openEditor?: (url: string) => Promise<void> | void
+  /** Only in the desktop app: the Car Thing connection, and small album art. */
+  desktop?: DesktopApi
+  loadArt?: (url: string) => Promise<string | null>
+}
+
+/** All functions of the panel, without the connection to the screen. DeskThing and the desktop app both use it. */
+export class Core {
+  store = new Store()
+  editor: { server: Server; url: string } | null = null
+  panel: Panel
+  private idle: NodeJS.Timeout | undefined
+  private musicTimer: NodeJS.Timeout | undefined
+  private song: Song | null = null
+  private art: { url: string; data: string | null } = { url: '', data: null }
+  private reading = false
+
+  constructor(private o: CoreOptions) {
+    let queued = false
+    this.panel = new Panel(createBackend(), () => this.store.config, () => {
+      if (queued) return
+      queued = true
+      setTimeout(() => { queued = false; o.send('cp-state', this.panel.state) }, 40)
+    })
+  }
+
+  async start(): Promise<void> {
+    this.editor = await startEditor(this.store, this.panel, () => this.o.send('cp-config', this.store.config), this.o.desktop)
+    // The desktop shortcut reads this file, because the port can change.
+    mkdirSync(dirname(this.store.file), { recursive: true })
+    writeFileSync(join(dirname(this.store.file), 'editor-url'), this.editor.url + '\n')
+    console.log(`Control Panel editor: ${this.editor.url}`)
+  }
+
+  stop(): void {
+    clearTimeout(this.idle)
+    clearInterval(this.musicTimer)
+    this.editor?.server.close()
+    this.editor?.server.closeAllConnections()
+    this.panel.dispose()
+    this.editor = null
+  }
+
+  /** Runs a task for the Car Thing and shows its message or error there. */
+  async attempt(fn: () => Promise<string | void> | string | void): Promise<void> {
+    try {
+      const message = await fn()
+      if (message) this.o.send('cp-toast', { text: message, error: false })
+    } catch (e) {
+      console.warn('Control Panel:', (e as Error).message)
+      this.o.send('cp-toast', { text: (e as Error).message, error: true })
+    }
+  }
+
+  async openEditor(): Promise<string> {
+    if (!this.editor) throw new Error('The editor is not running')
+    await (this.o.openEditor ? this.o.openEditor(this.editor.url) : this.panel.backend.open(this.editor.url))
+    return 'Editor is open on your computer'
+  }
+
+  /** Sensors run only while a panel is on a screen. The client sends "cp-hello" each 10 seconds. */
+  private awake(): void {
+    this.panel.start()
+    if (this.o.loadArt && !this.musicTimer) {
+      void this.readMusic()
+      this.musicTimer = setInterval(() => void this.readMusic(), 1000)
+    }
+    clearTimeout(this.idle)
+    this.idle = setTimeout(() => {
+      this.panel.stop()
+      clearInterval(this.musicTimer)
+      this.musicTimer = undefined
+    }, 25000)
+  }
+
+  private async readMusic(): Promise<void> {
+    if (this.reading) return
+    this.reading = true
+    try {
+      this.song = await this.panel.backend.nowPlaying().catch(() => null)
+      const { artUrl = '', ...song } = this.song || {}
+      this.o.send('cp-song', this.song ? song : null)
+      if (artUrl !== this.art.url) {
+        this.art = { url: artUrl, data: null }
+        this.o.send('cp-art', null)
+        if (artUrl) void this.o.loadArt!(artUrl).catch(() => null).then((data) => {
+          if (this.art.url !== artUrl) return // the song changed while the picture was loading
+          this.art.data = data
+          this.o.send('cp-art', data)
+        })
+      }
+    } finally { this.reading = false }
+  }
+
+  /** Handles one message from the screen. */
+  receive(type: string, p: any): void {
+    const panel = this.panel
+    switch (type) {
+      case 'cp-hello':
+        this.awake()
+        if (p?.full) {
+          this.o.send('cp-config', this.store.config)
+          this.o.send('cp-state', panel.state)
+          if (this.art.data) this.o.send('cp-art', this.art.data)
+        }
+        return
+      case 'cp-press': return void this.attempt(() => panel.pressTile(String(p?.id)))
+      case 'cp-mute': return void this.attempt(() => panel.toggleMute(String(p?.target)))
+      case 'cp-volume': return void this.attempt(() => panel.adjust(String(p?.target), Number(p?.delta)))
+      case 'cp-editor': return void this.attempt(() => this.openEditor())
+      case 'cp-media':
+        if (!['playpause', 'next', 'prev'].includes(p?.cmd)) return
+        return void this.attempt(async () => { await panel.backend.media(p.cmd); setTimeout(() => void this.readMusic(), 250) })
+      case 'cp-seek': {
+        const s = Number(p?.seconds)
+        if (isFinite(s) && s >= 0) void this.attempt(async () => { await panel.backend.seek(s); await this.readMusic() })
+      }
+    }
+  }
+}

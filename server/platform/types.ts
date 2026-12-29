@@ -1,4 +1,4 @@
-import { AudioState, MediaCmd, Program, SysState, Target } from '../../shared/types'
+import { AudioState, MediaCmd, Program, Song, SysState, Target } from '../../shared/types'
 
 export interface Backend {
   audio(): Promise<AudioState>
@@ -6,6 +6,8 @@ export interface Backend {
   setMute(target: Target, muted: boolean): Promise<void>
   setOutput(id: string): Promise<void>
   media(cmd: MediaCmd): Promise<void>
+  nowPlaying(): Promise<Song | null>
+  seek(seconds: number): Promise<void>
   hotkey(combo: string): Promise<void>
   text(text: string): Promise<void>
   open(target: string): Promise<void>
