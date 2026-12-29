@@ -31,6 +31,7 @@ const varLevel = (name: string, c: Ctx): Level | null => { const t = targetOf(na
 export function readVar(name: string, c: Ctx): string | number | null {
   const { sys, audio } = c.state, s = c.song, d = new Date()
   if (targetOf(name)) { const l = varLevel(name, c); return l && (/muted/i.test(name) ? yes(l.muted) : l.volume) }
+  if (/^macro:/.test(name)) return yes(c.state.loops.indexOf(name.slice(6)) >= 0)
   if (/^my:/.test(name)) { const v = c.state.vars[name.slice(3)]; return v === undefined ? null : v }
   switch (name) {
     case 'cpu': case 'ram': case 'gpu': case 'temp': return sys[name]

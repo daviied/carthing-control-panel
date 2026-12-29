@@ -20,6 +20,7 @@ const until = async (fn, what, ms = 25000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const v = fn(); if (v) return v }
   throw new Error(`Timeout: ${what}\n${log}`)
 }
+const until2 = async (fn, what) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 50)) } throw new Error(`Timeout: ${what}`) }
 const say = (type, payload) => w.postMessage({ type: 'data', payload: { type, payload } })
 const ok = (name) => console.log('ok  ', name)
 
@@ -103,6 +104,21 @@ assert.equal((await until(() => got.find((m) => m.type === 'cp-do'), 'page actio
 say('cp-press', { id: 'multi' }); await lookIs({ label: 'n=two s=1 –', fill: false }, 'second press')
 say('cp-press', { id: 'multi', hold: true }); await lookIs({ label: 'Flag', icon: 'star' }, 'hold')
 ok('steps, hold, variables, and rules')
+
+// Macros: nested, repeated, looped, and a macro that starts itself
+const set = (n, mode, value) => ({ type: 'setvar', name: n, mode, value }), macro = (id, mode = 'times', times = 1) => ({ type: 'macro', macro: id, mode, times })
+const button = (id, slot, ...a) => ({ id, slot, label: '$(my:c) $(my:l)', icon: 'x', color: '#ffffff', show: '', steps: [a], hold: [], rules: [{ name: 'macro:Loop', op: 'is', value: 'yes', fill: true }] })
+clean.macros = [{ id: 'one', name: 'One', actions: [set('c', 'add', '1')] }, { id: 'two', name: 'Two', actions: [macro('one', 'times', 3)] }, { id: 'loop', name: 'Loop', actions: [set('l', 'add', '1'), { type: 'delay', ms: 30 }] },
+  { id: 'self', name: 'Self', actions: [macro('self')] }, { id: 'long', name: 'loop', actions: [] }]
+clean.pages[1].tiles = [button('multi', 0, macro('two', 'times', 2)), button('lp', 1, macro('loop', 'loop')), button('me', 2, macro('self')), button('stop', 3, { type: 'stopmacros' }), button('slow', 4, { type: 'delay', ms: 20000 }, set('c', 'set', 'bad'))]
+assert.equal((await (await call('PUT', '/api/config', clean)).json()).macros[4].name, 'loop 2')
+say('cp-press', { id: 'multi' }); await lookIs({ label: '6 –' }, 'nested macros'); ok('macros repeat and use other macros')
+const loops = async () => Number((await look()).label.split(' ')[1])
+const press = (id) => say('cp-press', { id })
+press('lp'); await until2(async () => (await loops()) > 2 && (await look()).fill, 'loop runs')
+press('lp'); await lookIs({ fill: false }, 'loop stops'); const n = await loops(); await new Promise((r) => setTimeout(r, 300)); assert.equal(await loops(), n)
+press('slow'); press('lp'); await lookIs({ fill: true }, 'loop runs again'); press('stop'); await lookIs({ fill: false }, 'all stop'); ok('a loop runs until the next press, or until "stop all"')
+got.length = 0; press('me'); await until(() => got.find((m) => m.type === 'cp-toast' && /starts itself/.test(m.payload.text)), 'self'); ok('a macro that starts itself gives an error')
 
 w.postMessage({ type: 'stop' })
 await new Promise((r) => setTimeout(r, 500))

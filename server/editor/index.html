@@ -82,6 +82,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 .slot u { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--c); } .slot.fill { background: var(--c); color: #0c0e11; } .slot.fill .top i { color: #0c0e11; } .slot.fill u { background: #0c0e11; }
 .slot.off { opacity: .5; } .slot.lines > span { white-space: pre-line; overflow-wrap: break-word; } .slot.big > span { font-size: clamp(14px, 1.9vw, 23px); line-height: 1.15; } .slot.plain { justify-content: center; text-align: center; align-items: center; } .slot.plain .top { display: none; }
 @media (min-width: 861px) { main > section { position: sticky; top: 12px; } }
+#macros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; } #macros .on { border-color: var(--hot); }
 </style>
 </head>
 <body>
@@ -102,6 +103,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
   <section>
     <div id="device"><div id="tabs"></div><div id="grid"></div></div>
     <div id="pagebar"></div>
+    <div id="macros"></div>
     <p class="hint">Click an empty space to add a button. Drag a button to move it. Changes save immediately.</p>
     <p class="hint" id="help">Car Thing: the four top buttons select a page. The dial changes the main volume, and a press mutes it. On a mixer page, tap a volume to use the dial for it.</p>
   </section>
@@ -149,6 +151,8 @@ const TYPES = {
   page: ['Car Thing: go to a page', { page: 'next' }, 'layout-grid', 'Page'],
   music: ['Car Thing: open the music screen', {}, 'music', 'Music'],
   setvar: ['Set a variable', { name: '', mode: 'toggle', value: '' }, 'star', 'Variable'],
+  macro: ['Run a macro', { macro: '', mode: 'times', times: 1 }, 'zap', 'Macro'],
+  stopmacros: ['Stop all macros', {}, 'square', 'Stop'],
   delay: ['Wait', { ms: 500 }, 'clock', 'Wait']
 }
 // Presets fill in the display, the actions, and the rules.
@@ -187,7 +191,7 @@ $('undo').onclick = async () => {
   if (!undo.length) return
   last = undo.pop(); cfg = JSON.parse(last); draw(); save()
 }
-function replace(c) { cfg = c; page = 0; sel = null; draw(); changed(false) }
+function replace(c) { cfg = c; page = 0; sel = null; macroSel = null; draw(); changed(false) }
 addEventListener('beforeunload', (e) => { if (timer) { save(); e.preventDefault() } })
 
 $('export').onclick = () => {
@@ -214,7 +218,7 @@ $('reset').onclick = async () => {
 // ---- panel preview
 const cur = () => cfg.pages[page]
 const tile = () => cur().tiles.find((t) => t.id === sel)
-const draw = () => { page = Math.min(page, cfg.pages.length - 1); $('undo').disabled = !undo.length; drawPanel(); drawPagebar(); drawSide() }
+const draw = () => { page = Math.min(page, cfg.pages.length - 1); $('undo').disabled = !undo.length; if (sel) macroSel = null; drawPanel(); drawPagebar(); drawMacros(); drawSide() }
 
 let live = {} // the look of each button now, from the app
 function paint(b, t) {
@@ -234,7 +238,7 @@ async function readLive() {
   for (const t of cur().tiles) { const b = $('grid').children[t.slot]; if (b?.firstChild?.className === 'top') paint(b, t) }
 }
 function drawPanel() {
-  $('tabs').replaceChildren(...cfg.pages.map((p, i) => h('button', { className: i === page ? 'on' : '', onclick: () => { page = i; sel = null; draw() } }, p.name)),
+  $('tabs').replaceChildren(...cfg.pages.map((p, i) => h('button', { className: i === page ? 'on' : '', onclick: () => { page = i; sel = null; macroSel = null; draw() } }, p.name)),
     ...(cfg.pages.length < S.maxPages ? [h('button', { onclick: addPage }, '+ Page')] : []))
   const g = $('grid')
   if (cur().kind === 'mixer') {
@@ -371,6 +375,12 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
     case 'level': return [field('Target', select(a.target, targets(), (v) => { a.target = v; changed(false) }), appHint()),
       h('div', { className: 'row' }, select(a.mode, [['up', 'Turn up by'], ['down', 'Turn down by'], ['set', 'Set to']], (v) => { a.mode = v; changed(false) }),
         h('input', { type: 'number', min: 0, max: 100, value: a.value, 'aria-label': 'Percent', oninput: (e) => { a.value = +e.target.value; changed(false) } }), '%')]
+    case 'macro': return [field('Macro', select(a.macro, [['', 'Select a macro…'], ...cfg.macros.map((m) => [m.id, m.name]), ['new', '+ New macro']], (v) => {
+        if (v === 'new') { const m = newMacro(); a.macro = m.id; showMacro(m.id) } else { a.macro = v; onpick(macroOf(v)?.name, null); redraw() }
+      })),
+      h('div', { className: 'row' }, select(a.mode, [['times', 'Run this many times'], ['loop', 'Loop until the next press']], (v) => { a.mode = v; redraw() }),
+        a.mode === 'times' ? h('input', { type: 'number', min: 1, max: 1000, value: a.times, style: { width: '80px' }, 'aria-label': 'Times', oninput: (e) => { a.times = +e.target.value; changed(false) } }) : null,
+        macroOf(a.macro) ? h('button', { onclick: () => showMacro(a.macro) }, 'Edit') : null)]
     case 'page': return [field('Page', select(a.page, [['next', 'Next page'], ['prev', 'Previous page'], ...cfg.pages.map((p) => [p.id, p.name])], (v) => { a.page = v; changed(false) }))]
     case 'setvar': return [field('Variable name', h('input', { value: a.name, maxLength: 30, spellcheck: false, placeholder: 'recording', oninput: (e) => { a.name = e.target.value.replace(/[^\p{L}\p{N}_-]/gu, '_'); changed(false) }, onchange: (e) => { e.target.value = a.name; drawSide() } }), 'Your own value. Show it or use it in rules. It is empty after a restart of the app.'),
       field('Change', select(a.mode, [['toggle', 'Change between yes and no'], ['set', 'Set to'], ['add', 'Add']], (v) => { a.mode = v; drawSide(); changed(false) })),
@@ -381,8 +391,8 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
 }
 // Live values, and the variables that the actions of the user set
 const varOptions = () => {
-  const mine = new Set(cfg.pages.flatMap((p) => p.tiles).flatMap((t) => [...t.steps.flat(), ...t.hold]).filter((a) => a.type === 'setvar' && a.name).map((a) => a.name))
-  return [...S.vars, ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n])]
+  const mine = new Set([...cfg.pages.flatMap((p) => p.tiles).flatMap((t) => [...t.steps.flat(), ...t.hold]), ...cfg.macros.flatMap((m) => m.actions)].filter((a) => a.type === 'setvar' && a.name).map((a) => a.name))
+  return [...S.vars, ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n]), ...cfg.macros.map((m) => ['macro:' + m.name, `Macro loop runs: ${m.name} (yes / no)`])]
 }
 const colorRow = (value, onpick, none) => h('div', { className: 'colors' },
   none ? h('button', { className: 'no' + (value ? '' : ' on'), title: none, 'aria-label': none, onclick: () => onpick(null) }, '✕') : null,
@@ -422,6 +432,63 @@ async function test(list) {
   try { msg.textContent = (await api('POST', 'test', { actions: list })).message } catch (e) { msg.className = 'bad'; msg.textContent = e.message }
 }
 
+// ---- macros
+let macroSel = null
+const macroOf = (id) => cfg.macros.find((m) => m.id === id)
+const showMacro = (id) => { macroSel = id; sel = null; draw(); changed(false) }
+function newMacro() {
+  let n = cfg.macros.length + 1
+  while (cfg.macros.some((m) => m.name === 'Macro ' + n)) n++
+  const m = { id: uid(), name: 'Macro ' + n, actions: [] }
+  cfg.macros.push(m)
+  return m
+}
+function drawMacros() {
+  $('macros').replaceChildren(h('b', {}, 'Macros'), ...cfg.macros.map((m) => h('button', { className: m.id === macroSel ? 'on' : '', onclick: () => { macroSel = m.id; sel = null; draw() } }, m.name)),
+    cfg.macros.length < 50 ? h('button', { onclick: () => showMacro(newMacro().id) }, '+ New macro') : null)
+}
+let stopRecord = null // set while the editor records keys
+function recorder(m) {
+  const timing = h('input', { type: 'checkbox', checked: true }), count = h('span', { className: 'sub' })
+  const b = h('button', { className: stopRecord ? 'main' : '' }, 'Record keys')
+  b.onclick = () => {
+    if (stopRecord) return stopRecord()
+    let at = 0, n = 0
+    const down = (e) => {
+      e.preventDefault(); e.stopPropagation()
+      const c = comboOf(e)
+      if (e.repeat || !c?.done || m.actions.length > 498) return
+      const now = performance.now()
+      if (timing.checked && at) { const ms = Math.min(30000, Math.round((now - at) / 10) * 10); if (ms) m.actions.push({ type: 'delay', ms }) }
+      at = now; n++
+      m.actions.push({ type: 'hotkey', keys: c.text })
+      count.textContent = `${n} keys: ${c.text}`
+    }
+    stopRecord = () => { stopRecord = null; removeEventListener('keydown', down, true); redraw() }
+    addEventListener('keydown', down, true)
+    b.textContent = 'Stop recording'; b.className = 'main'; count.textContent = 'Press the keys now…'; b.blur()
+  }
+  return h('div', { className: 'f' }, h('div', { className: 'row' }, b, h('label', { className: 'check' }, timing, ' Keep the timing')), count, h('small', {}, 'The keys go into the macro, not to other programs. Record in this window.'))
+}
+function drawMacroSide(m) {
+  const side = $('side')
+  const users = cfg.pages.flatMap((p) => p.tiles).filter((t) => [...t.steps.flat(), ...t.hold].some((a) => a.type === 'macro' && a.macro === m.id))
+  side.tile = null
+  side.replaceChildren(h('h2', {}, 'Macro'),
+    field('Name', h('input', { value: m.name, maxLength: 40, oninput: (e) => {
+      // Rules use the name.
+      const old = 'macro:' + m.name
+      m.name = e.target.value
+      for (const t of cfg.pages.flatMap((p) => p.tiles)) for (const x of t.rules) if (x.name === old) x.name = 'macro:' + m.name
+      drawMacros(); changed(false)
+    } })),
+    h('p', { className: 'sub', style: { marginTop: '8px' } }, users.length ? `Buttons that use it: ${users.map((t) => t.label || 'no name').join(', ')}` : 'No button uses it. Add the action "Run a macro" to a button.'),
+    recorder(m), ...actionList(m.actions),
+    h('div', { className: 'row' }, h('button', { onclick: () => { const c = { ...structuredClone(m), id: uid(), name: m.name.slice(0, 35) + ' copy' }; cfg.macros.push(c); showMacro(c.id) } }, 'Duplicate'),
+      h('button', { className: 'bad', onclick: () => { if (users.length && !confirm('Buttons use this macro. Delete it?')) return; cfg.macros = cfg.macros.filter((x) => x !== m); macroSel = null; draw(); changed(false) } }, 'Delete')),
+    h('p', { id: 'msg', role: 'status' }))
+}
+
 function ruleCard(t, r, i) {
   return h('div', { className: 'step' },
     h('div', { className: 'row' }, h('b', { style: { flex: 1 } }, 'If'),
@@ -436,7 +503,9 @@ function ruleCard(t, r, i) {
 }
 
 function drawSide() {
+  stopRecord?.()
   const t = tile(), side = $('side')
+  if (!t && macroOf(macroSel)) return drawMacroSide(macroOf(macroSel))
   if (!t) { side.replaceChildren(h('h2', {}, 'No button selected'), h('p', { className: 'sub' }, cur().kind === 'mixer' ? 'A mixer page has no button settings.' : 'Select a button, or click an empty space.')); return }
   const oldMsg = $('msg'), msg = h('p', { id: 'msg', role: 'status', className: oldMsg?.className || '' }, oldMsg && side.tile === t.id ? oldMsg.textContent : '')
   side.tile = t.id

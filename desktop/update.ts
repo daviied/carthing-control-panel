@@ -59,8 +59,11 @@ export class Updater {
 
   start(): void {
     if (!this.o.enabled) return
-    rmSync(this.o.dir, { recursive: true, force: true }) // old downloads
-    this.timers.push(setTimeout(() => void this.check(false), 20e3), setInterval(() => void this.check(false), 6 * HOUR), setInterval(() => this.maybeInstall(), 30e3))
+    this.timers.push(setTimeout(() => {
+      // Old downloads. Windows can keep the last installer open for a moment, and that must not stop the app.
+      if (!this.busy && !this.file) try { rmSync(this.o.dir, { recursive: true, force: true }) } catch { /* the next start tries again */ }
+      void this.check(false)
+    }, 20e3), setInterval(() => void this.check(false), 6 * HOUR), setInterval(() => this.maybeInstall(), 30e3))
   }
   stop(): void { for (const t of this.timers) clearTimeout(t) }
 

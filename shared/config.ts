@@ -24,12 +24,14 @@ export function cleanAction(a: any): Action | null {
     case 'delay': return { type: 'delay', ms: int(a.ms, 0, 30000, 200) }
     case 'dial': return { type: 'dial', target }
     case 'page': return { type: 'page', page: str(a.page, 40) || 'next' }
+    case 'macro': return { type: 'macro', macro: str(a.macro, 40), mode: oneOf(a.mode, ['times', 'loop'] as const), times: int(a.times, 1, 1000, 1) }
+    case 'stopmacros': return { type: 'stopmacros' }
     case 'music': return { type: 'music' }
     default: return null
   }
 }
 const varName = (v: unknown): string => str(v, 60).replace(/[^\p{L}\p{N}_-]/gu, '_').slice(0, 30)
-const actions = (v: unknown): Action[] => (Array.isArray(v) ? v : []).slice(0, 50).map(cleanAction).filter(Boolean) as Action[]
+const actions = (v: unknown, max = 50): Action[] => (Array.isArray(v) ? v : []).slice(0, max).map(cleanAction).filter(Boolean) as Action[]
 const color = (v: unknown): string | null => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null)
 
 type Behavior = Pick<Tile, 'show' | 'steps' | 'hold' | 'rules'>
@@ -39,7 +41,7 @@ const appVar = (kind: 'volume' | 'muted', t: string): string => (t === 'master' 
 export function preset(a: any): Behavior | null {
   const b: Behavior = { show: '', steps: [[]], hold: [], rules: [] }
   switch (a?.type) {
-    case 'macro': b.steps = [actions(a.steps)]; return b
+    case 'macro': if (Array.isArray(a.steps)) { b.steps = [actions(a.steps)]; return b } break // version 1
     case 'volume': { const target = str(a.target, 200) || 'master'; b.show = appVar('volume', target); b.steps = [[{ type: 'dial', target }]]; return b }
     case 'monitor': { const m = oneOf(a.metric, ['cpu', 'ram', 'gpu', 'temp', 'net', 'clock'] as const); b.show = m === 'clock' ? 'time' : m; return b }
     case 'nowplaying': b.show = 'song'; b.steps = [[{ type: 'music' }]]; return b
@@ -63,7 +65,7 @@ const cleanRule = (r: any): Rule | null => {
 
 function cleanBehavior(t: any): Behavior | null {
   if (!Array.isArray(t?.steps)) return preset(t?.action)
-  const steps = t.steps.slice(0, 10).map(actions) as Action[][]
+  const steps = t.steps.slice(0, 10).map((s: unknown) => actions(s)) as Action[][]
   return { show: str(t.show, 200), steps: steps.length ? steps : [[]], hold: actions(t.hold), rules: (Array.isArray(t.rules) ? t.rules : []).slice(0, 20).map(cleanRule).filter(Boolean) as Rule[] }
 }
 
@@ -95,7 +97,16 @@ export function cleanConfig(raw: any): Config {
     }
     return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: p?.kind === 'mixer' ? 'mixer' : 'grid', tiles }
   })
-  return { version: 2, dialStep: int(raw.dialStep, 1, 10, 2), pages }
+  const names = new Set<string>()
+  const macros = (Array.isArray(raw.macros) ? raw.macros : []).slice(0, 50).map((m: any, i: number) => {
+    // Rules use the name, so each name must be different.
+    const base = str(m?.name, 40).trim() || `Macro ${i + 1}`
+    let name = base
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} ${n}`
+    names.add(name.toLowerCase())
+    return { id: uid(m?.id), name, actions: actions(m?.actions, 500) }
+  })
+  return { version: 2, macros, dialStep: int(raw.dialStep, 1, 10, 2), pages }
 }
 
 const [white, red, amber, , green, cyan, blue, violet] = COLORS

@@ -33,7 +33,8 @@ export class Core {
       if (queued) return
       queued = true
       setTimeout(() => { queued = false; o.send('cp-state', this.panel.state) }, 40)
-    }, (a) => o.send('cp-do', a))
+    }, (a) => o.send('cp-do', a),
+    (e) => o.send('cp-toast', { text: e.message, error: true }))
   }
 
   async start(): Promise<void> {

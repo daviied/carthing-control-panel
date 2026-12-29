@@ -65,6 +65,7 @@ The display and the actions of a button are separate. For example, a button can 
 - **Press**: a list of actions, with waits. Add more steps to do different things on the next press.
 - **Hold**: actions for a press of half a second or more.
 - **Rules**: change the color, background, text, or icon when a live value matches. Example: if `CPU load` is above `80`, use red.
+- **Macros**: a list of actions with a name, below the preview. Many buttons can use the same macro. **Record keys** saves the keys that you press, with their timing. The action **Run a macro** runs it once, many times, or in a loop until the next press. **Stop all macros** stops everything. A rule can show that a loop runs.
 - **Variables**: the action **Set a variable** keeps your own value, for example `recording = yes`. Show it as `$(my:recording)`, or use it in rules. Variables are empty after a restart of the app.
 
 Buttons from older versions convert automatically. A copy of the old config is in `config.json.v1`.

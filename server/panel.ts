@@ -4,13 +4,24 @@ import { expand } from '../shared/vars'
 import { Backend } from './platform/types'
 import { output } from './platform/run'
 
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+const STOPPED = 'stopped'
+const wait = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
+  if (signal.aborted) return reject(new Error(STOPPED))
+  const stop = (): void => { clearTimeout(t); reject(new Error(STOPPED)) }
+  const t = setTimeout(() => { signal.removeEventListener('abort', stop); resolve() }, ms)
+  signal.addEventListener('abort', stop, { once: true })
+})
+
+/** Where an action list started, and how it stops */
+interface Run { from: string | null; tile?: string; signal: AbortSignal; depth: number }
 
 /** Runs actions and keeps the current state. It does not know about DeskThing. */
 export class Panel {
   state: PanelState = structuredClone(EMPTY_STATE)
   song: Song | null = null
   private commands = new Map<string, { command: string; at: number; running: boolean }>()
+  private all = new AbortController() // stops everything that runs
+  private loops = new Map<string, AbortController>()
   private timers: NodeJS.Timeout[] = []
   private wanted = new Map<Target, number>()
   private sending = new Set<Target>()
@@ -19,7 +30,7 @@ export class Panel {
   private lastNet: { rx: number; tx: number; at: number } | null = null
   private busy = new Set<string>()
 
-  constructor(public backend: Backend, public config: () => Config, private onState: () => void, private onScreen: (a: ScreenAction) => void) {}
+  constructor(public backend: Backend, public config: () => Config, private onState: () => void, private onScreen: (a: ScreenAction) => void, private onError: (e: Error) => void) {}
 
   start(): void {
     if (this.timers.length) return
@@ -38,7 +49,7 @@ export class Panel {
     every(500, 'commands', async () => this.refreshCommands())
   }
   stop(): void { this.timers.forEach(clearInterval); this.timers = [] }
-  dispose(): void { this.stop(); this.backend.dispose() }
+  dispose(): void { this.stop(); this.stopMacros(); this.backend.dispose() }
 
   async refreshAudio(): Promise<AudioState> {
     const started = Date.now()
@@ -147,14 +158,63 @@ export class Panel {
 
   /** Runs actions in sequence. An error stops the list. */
   async runList(list: Action[], from: string | null = null, tile?: string): Promise<string | void> {
+    try { return await this.runActions(list, { from, tile, signal: this.all.signal, depth: 0 }) } catch (e) {
+      if ((e as Error).message !== STOPPED) throw e
+    }
+  }
+
+  /** Stops all loops, and all lists between two actions. */
+  stopMacros(): void {
+    this.all.abort()
+    this.all = new AbortController()
+    for (const l of this.loops.values()) l.abort()
+  }
+
+  private async runMacro(a: Extract<Action, { type: 'macro' }>, run: Run): Promise<string | void> {
+    const macro = this.config().macros.find((m) => m.id === a.macro)
+    if (!macro) throw new Error('No macro is set. Select one in the editor.')
+    if (run.depth >= 5) throw new Error(`The macro ${macro.name} starts itself`)
+    if (a.mode === 'times') {
+      for (let i = 0; i < a.times; i++) await this.runActions(macro.actions, { ...run, depth: run.depth + 1 })
+      return
+    }
+    const old = this.loops.get(macro.id)
+    if (old) { old.abort(); return `${macro.name} stopped` }
+    const stop = new AbortController()
+    this.loops.set(macro.id, stop)
+    this.state.loops = [...this.state.loops, macro.name]
+    this.onState()
+    // Do not wait for the loop, because it has no end.
+    void (async () => {
+      try {
+        for (;;) {
+          // Read the macro again each time, so that a change or a delete in the editor has an effect.
+          const now = this.config().macros.find((m) => m.id === a.macro)
+          if (!now) break
+          await this.runActions(now.actions, { ...run, signal: stop.signal, depth: run.depth + 1 })
+          await wait(50, stop.signal) // an empty loop must not use all of the processor
+        }
+      } catch (e) { if ((e as Error).message !== STOPPED) this.onError(new Error(`${macro.name} stopped: ${(e as Error).message}`)) } finally {
+        this.loops.delete(macro.id)
+        this.state.loops = this.state.loops.filter((n) => n !== macro.name)
+        this.onState()
+      }
+    })()
+    return `${macro.name} runs. Press again to stop.`
+  }
+
+  private async runActions(list: Action[], run: Run): Promise<string | void> {
     let message: string | undefined
-    for (const a of list) message = (await this.runAction(a, from, tile)) || message
+    for (const a of list) {
+      if (run.signal.aborted) throw new Error(STOPPED)
+      message = (await this.runAction(a, run)) || message
+    }
     return message
   }
 
   /** Runs one action. Can return a short message for the user. */
-  private async runAction(a: Action, from: string | null, tile?: string): Promise<string | void> {
-    const b = this.backend
+  private async runAction(a: Action, run: Run): Promise<string | void> {
+    const b = this.backend, { from, tile } = run
     switch (a.type) {
       case 'media': return b.media(a.cmd)
       case 'hotkey': return b.hotkey(a.keys)
@@ -162,7 +222,9 @@ export class Panel {
       case 'open': if (!a.target.trim()) throw new Error('Nothing to open. Set a target in the editor.'); return b.open(a.target.trim())
       case 'launch': if (!a.target) throw new Error('No program is set. Select one in the editor.'); await (a.args?.trim() ? b.launch(a.target, a.name, a.args.trim()) : b.open(a.target)); return `Opening ${a.name || 'program'}`
       case 'command': if (!a.command.trim()) throw new Error('No command is set'); return b.command(a.command)
-      case 'delay': return wait(a.ms)
+      case 'delay': return wait(a.ms, run.signal)
+      case 'macro': return this.runMacro(a, run)
+      case 'stopmacros': return this.stopMacros()
       case 'mute': return this.toggleMute(a.target)
       case 'level': return this.adjust(a.target, a.mode === 'set' ? a.value - (await this.level(a.target)).volume : a.mode === 'up' ? a.value : -a.value)
       case 'dial': case 'page': case 'music': return this.onScreen({ action: a, to: from })

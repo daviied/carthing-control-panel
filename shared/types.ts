@@ -18,6 +18,8 @@ export type Action =
   | { type: 'output'; device: string } // device id, or "next"
   | { type: 'setvar'; name: string; mode: 'set' | 'add' | 'toggle'; value: string }
   | { type: 'delay'; ms: number }
+  | { type: 'macro'; macro: string; mode: 'times' | 'loop'; times: number } // a loop runs until the next press
+  | { type: 'stopmacros' }
   // These run on the screen:
   | { type: 'dial'; target: Target }
   | { type: 'page'; page: string } // page id, "next", or "prev"
@@ -67,10 +69,14 @@ export interface Page {
   tiles: Tile[]
 }
 
+/** A list of actions with a name. Many buttons can use it. */
+export interface Macro { id: string; name: string; actions: Action[] }
+
 export interface Config {
   version: 2
   dialStep: number
   pages: Page[]
+  macros: Macro[]
 }
 
 export interface Level { volume: number; muted: boolean }
@@ -97,6 +103,8 @@ export interface PanelState {
   results: Record<string, string>
   /** Variables of the user */
   vars: Record<string, string>
+  /** Names of the macros that run in a loop now */
+  loops: string[]
 }
 /** A message to one screen: do this there */
 export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' }>; to: string | null }
@@ -104,7 +112,7 @@ export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' 
 export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
   sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null },
-  steps: {}, results: {}, vars: {}
+  steps: {}, results: {}, vars: {}, loops: []
 }
 
 export interface Song {
