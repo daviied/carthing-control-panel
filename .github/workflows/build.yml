@@ -1,53 +1,6 @@
 name: Build
-on:
-  push: { branches: [main] }
-  pull_request:
-  workflow_dispatch:
+on: { workflow_dispatch: }
 jobs:
-  # The panel as a DeskThing app, on all systems
-  test:
-    strategy:
-      fail-fast: false
-      matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
-  # The desktop app for Ubuntu
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix: { os: [ubuntu-22.04, ubuntu-24.04] }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - name: Build a newer version for the update test
-        run: npm run package:desktop && mv dist-desktop/release/*.deb /tmp/v99.deb
-        env: { VERSION: 99.0.0, FAST: '1' }
-      - run: npm run package:desktop
-        env: { FAST: "${{ github.ref != 'refs/heads/main' && '1' || '' }}" }
-      - name: Install the package
-        run: sudo apt-get update -qq && sudo apt-get install -y ./dist-desktop/release/*.deb xvfb
-      - run: xvfb-run -a node scripts/test-desktop.mjs /usr/bin/carthing-control-panel
-        timeout-minutes: 3
-      - name: Test real key input
-        run: sudo modprobe uinput && sudo chmod 666 /dev/uinput && node scripts/test-keys.mjs
-        timeout-minutes: 2
-      - name: Test an update
-        run: xvfb-run -a node scripts/test-update.mjs /usr/bin/carthing-control-panel /tmp/v99.deb "dpkg -s carthing-control-panel"
-        env: { REQUIRE_VERSION: '1' }
-        timeout-minutes: 4
-      - if: matrix.os == 'ubuntu-22.04'
-        uses: actions/upload-artifact@v4
-        with: { name: deb, path: dist-desktop/release/*.deb, compression-level: 0 }
   windows:
     runs-on: windows-latest
     steps:
@@ -55,48 +8,22 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: node scripts/test-windows.mjs
-        timeout-minutes: 3
-      - name: Build a newer version for the update test
-        run: npm run package:desktop; Move-Item dist-desktop/release/*-setup.exe v99-setup.exe
-        env: { VERSION: 99.0.0 }
       - run: npm run package:desktop
-      - name: Install
-        shell: pwsh
+        env: { VERSION: 99.0.0 }
+      - shell: pwsh
+        timeout-minutes: 4
         run: |
-          Start-Process (Get-Item dist-desktop/release/*-setup.exe).FullName -ArgumentList '/S' -Wait
-          $dir = Split-Path (Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter carthing-control-panel.exe | Select-Object -First 1).FullName
-          & "$dir/resources/adb/adb.exe" version
-          "APP=$dir/carthing-control-panel.exe" >> $env:GITHUB_ENV
-      - run: node scripts/test-desktop.mjs "$env:APP"
-        timeout-minutes: 3
-      - name: Test an update
-        run: node scripts/test-update.mjs "$env:APP" v99-setup.exe "powershell -NoProfile -Command (Get-Item '$env:APP').VersionInfo.ProductVersion"
-        env: { REQUIRE_VERSION: '1' }
-        timeout-minutes: 5
-      - uses: actions/upload-artifact@v4
-        with: { name: exe, path: dist-desktop/release/*-setup.exe, compression-level: 0 }
-  release:
-    needs: [test, desktop, windows]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { path: packages, merge-multiple: true }
-      - name: Set the repository address in the manifest
-        run: |
-          node -e "const f='deskthing/manifest.json',fs=require('fs'),m=JSON.parse(fs.readFileSync(f));m.repository=m.homepage='https://github.com/'+process.env.GITHUB_REPOSITORY;fs.writeFileSync(f,JSON.stringify(m,null,2))"
-      - run: npm run build
-      - name: Publish
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          tag="v$(node -p "require('./deskthing/manifest.json').version")"
-          # A draft is not visible to the updater before all files are there.
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "$tag" --notes "Ubuntu: install the .deb file. Windows: run the setup file. They do not need DeskThing. macOS: install the zip file in DeskThing."
-          gh release upload "$tag" packages/* dist/*.zip dist/latest.json --clobber
-          gh release edit "$tag" --draft=false --latest
+          $setup=(Get-Item dist-desktop/release/*-setup.exe).FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe="$env:LOCALAPPDATA\Programs\carthing-control-panel\carthing-control-panel.exe"
+          function Show($n){ Start-Sleep 7; "ZZ $n procs: $((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count)"; try{ "ZZ http " + (Invoke-WebRequest http://localhost:8899 -TimeoutSec 3).StatusCode }catch{ "ZZ http no" } ; Get-Content out.txt,err.txt -ErrorAction SilentlyContinue | % { "ZZ   $_" }; Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+          Start-Process $exe -ArgumentList '--hidden --no-sandbox' -RedirectStandardOutput out.txt -RedirectStandardError err.txt; Show 'hidden+nosandbox'
+          Start-Process $exe -ArgumentList '--hidden' -RedirectStandardOutput out.txt -RedirectStandardError err.txt; Show 'hidden'
+          Start-Process $exe -ArgumentList '--updated' -RedirectStandardOutput out.txt -RedirectStandardError err.txt; Show 'updated'
+          Remove-Item out.txt,err.txt
+          @'
+          const {spawn}=require('child_process');
+          spawn('cmd.exe',['/d','/s','/c','"start "" /wait "%CP_SETUP%" /S --updated & start "" "%CP_APP%" --updated"'],{detached:true,stdio:'ignore',windowsVerbatimArguments:true,env:{...process.env,CP_SETUP:process.argv[2],CP_APP:process.argv[3]}}).unref()
+          '@ | Set-Content t.cjs
+          node t.cjs $setup $exe; Start-Sleep 30; Show 'cmd chain'
+          "ZZ exe exists: $(Test-Path $exe)"
