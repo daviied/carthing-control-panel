@@ -103,7 +103,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
     <div id="device"><div id="tabs"></div><div id="grid"></div></div>
     <div id="pagebar"></div>
     <p class="hint">Click an empty space to add a button. Drag a button to move it. Changes save immediately.</p>
-    <p class="hint" id="help">Car Thing: the four top buttons select a page. The dial changes the volume. Press the dial to mute. Tap a volume button to move the dial to it.</p>
+    <p class="hint" id="help">Car Thing: the four top buttons select a page. The dial changes the main volume, and a press mutes it. On a mixer page, tap a volume to use the dial for it.</p>
   </section>
   <aside id="side"></aside>
 </main>
@@ -145,7 +145,7 @@ const TYPES = {
   level: ['Change a volume', { target: 'master', mode: 'up', value: 10 }, 'volume-2', 'Volume'],
   output: ['Change the audio output', { device: 'next' }, 'headphones', 'Next output'],
   system: ['Lock, sleep, screenshot', { cmd: 'lock' }, 'lock', 'Lock'],
-  dial: ['Car Thing: the dial controls…', { target: 'master' }, 'sliders-horizontal', 'Dial'],
+  dial: ['Car Thing: open the mixer with a volume', { target: 'master' }, 'sliders-horizontal', 'Mixer'],
   page: ['Car Thing: go to a page', { page: 'next' }, 'layout-grid', 'Page'],
   music: ['Car Thing: open the music screen', {}, 'music', 'Music'],
   setvar: ['Set a variable', { name: '', mode: 'toggle', value: '' }, 'star', 'Variable'],
@@ -156,7 +156,7 @@ const PRESETS = [
   ['Launch a program', { type: 'launch', target: '', name: '' }, 'rocket', 'Program'], ['Open a website, file, or folder', { type: 'open', target: '' }, 'globe', 'Open'],
   ['Keyboard shortcut', { type: 'hotkey', keys: '' }, 'keyboard', 'Shortcut'], ['Run a command', { type: 'command', command: '' }, 'terminal', 'Command'],
   ['Play / pause', { type: 'media', cmd: 'playpause' }, 'play', 'Play / pause'], ['Now playing', { type: 'nowplaying' }, 'music', 'Now playing'],
-  ['Volume, for the dial', { type: 'volume', target: 'master' }, 'volume-2', 'Volume'], ['Mute', { type: 'mute', target: 'master' }, 'volume-x', 'Mute'], ['Microphone mute', { type: 'mute', target: 'mic' }, 'mic-off', 'Mic mute'],
+  ['Volume level', { type: 'volume', target: 'master' }, 'volume-2', 'Volume'], ['Mute', { type: 'mute', target: 'master' }, 'volume-x', 'Mute'], ['Microphone mute', { type: 'mute', target: 'mic' }, 'mic-off', 'Mic mute'],
   ['Next audio output', { type: 'output', device: 'next' }, 'headphones', 'Next output'], ['Lock', { type: 'system', cmd: 'lock' }, 'lock', 'Lock'],
   ['Clock', { type: 'monitor', metric: 'clock' }, 'clock', 'Clock'], ['CPU load', { type: 'monitor', metric: 'cpu' }, 'cpu', 'CPU'], ['Memory use', { type: 'monitor', metric: 'ram' }, 'memory-stick', 'Memory'],
   ['GPU load', { type: 'monitor', metric: 'gpu' }, 'gpu', 'GPU'], ['CPU temperature', { type: 'monitor', metric: 'temp' }, 'thermometer', 'CPU temp'], ['Network speed', { type: 'monitor', metric: 'net' }, 'network', 'Network']

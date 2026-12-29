@@ -17,19 +17,14 @@ jobs:
           Start-Process $setup -ArgumentList '/S' -Wait
           $exe="$env:LOCALAPPDATA\Programs\carthing-control-panel\carthing-control-panel.exe"
           function Show($n){ Start-Sleep 7; "ZZ $n procs: $((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count)"; try{ "ZZ http " + (Invoke-WebRequest http://localhost:8899 -TimeoutSec 3).StatusCode }catch{ "ZZ http no" } ; Get-Content out.txt,err.txt -ErrorAction SilentlyContinue | % { "ZZ   $_" }; Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
-          @'
-          const {spawn}=require('child_process');
-          const line=process.argv[4]
-          const c=spawn('cmd.exe',['/d','/s','/c',line],{detached:true,stdio:'ignore',windowsVerbatimArguments:true,env:{...process.env,CP_SETUP:process.argv[2],CP_APP:process.argv[3]}}); c.on('error',e=>console.log('ZZ',e.message)); c.on('exit',x=>console.log('ZZ cmd exit',x)); setTimeout(()=>process.exit(),+process.argv[5])
-          '@ | Set-Content t.cjs
-          function Procs { Get-CimInstance Win32_Process | ? { $_.Name -match 'setup|carthing|cmd.exe' } | % { "ZZ     $($_.Name) $($_.CommandLine)" } }
-          'start "" /wait "%CP_SETUP%" /S --updated & echo %ERRORLEVEL% %TIME%>%CP_LOG% & start "" "%CP_APP%" --updated & echo %ERRORLEVEL% %TIME%>>%CP_LOG%' | Set-Content -NoNewline l1.txt
-          $env:CP_LOG="$pwd\log1.txt"
-          node t.cjs $setup $exe ('"'+(Get-Content l1.txt)+'"') 100
-          foreach($i in 1..6){ Start-Sleep 8; "ZZ t=$($i*8) app=$((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count) exe=$(Test-Path $exe)"; Procs }
-          Get-Content log1.txt -ErrorAction SilentlyContinue | % { "ZZ log $_" }
-          Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2
-          $env:CP_LOG="$pwd\log2.txt"
-          node t.cjs $setup $exe '"start "" "%CP_APP%" --updated & echo %ERRORLEVEL%>%CP_LOG%"' 5000
-          "ZZ only start: app=$((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count)"; Get-Content log2.txt -ErrorAction SilentlyContinue | % { "ZZ log $_" }
+          $env:ELECTRON_ENABLE_LOGGING='1'
+          $cfg="$env:APPDATA\Car Thing Control Panel"; New-Item -ItemType Directory -Force $cfg | Out-Null
+          foreach($v in '99.0.0','1.0.0'){
+            "{`"version`":`"$v`",`"firstRun`":false}" | Set-Content -NoNewline "$cfg\settings.json"
+            $p=Start-Process $exe -ArgumentList '--updated' -RedirectStandardOutput "o$v.txt" -RedirectStandardError "e$v.txt" -PassThru; $null=$p.Handle
+            Start-Sleep 8; "ZZ old version $v : running=$(-not $p.HasExited) code=$($p.ExitCode)"
+            Get-Content "o$v.txt","e$v.txt" -ErrorAction SilentlyContinue | % { "ZZ   $_" }
+            Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+          }
+          Get-WinEvent -FilterHashtable @{LogName='Application';Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | % { "ZZ ev $($_.Message -replace '\s+',' ')" }
           exit 0
