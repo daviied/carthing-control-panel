@@ -1,12 +1,16 @@
 import { cpus } from 'node:os'
-import { Action, AudioState, Config, EMPTY_STATE, levelOf, PanelState, Step, Target, targetName } from '../shared/types'
+import { Action, AudioState, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, Song, Target, targetName } from '../shared/types'
+import { expand } from '../shared/vars'
 import { Backend } from './platform/types'
+import { output } from './platform/run'
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 /** Runs actions and keeps the current state. It does not know about DeskThing. */
 export class Panel {
   state: PanelState = structuredClone(EMPTY_STATE)
+  song: Song | null = null
+  private commands = new Map<string, { command: string; at: number; running: boolean }>()
   private timers: NodeJS.Timeout[] = []
   private wanted = new Map<Target, number>()
   private sending = new Set<Target>()
@@ -15,7 +19,7 @@ export class Panel {
   private lastNet: { rx: number; tx: number; at: number } | null = null
   private busy = new Set<string>()
 
-  constructor(public backend: Backend, public config: () => Config, private onState: () => void) {}
+  constructor(public backend: Backend, public config: () => Config, private onState: () => void, private onScreen: (a: ScreenAction) => void) {}
 
   start(): void {
     if (this.timers.length) return
@@ -31,6 +35,7 @@ export class Panel {
     every(1500, 'audio', () => this.refreshAudio())
     every(2000, 'sys', () => this.refreshSys())
     every(5000, 'slow', () => this.refreshSlow())
+    every(500, 'commands', async () => this.refreshCommands())
   }
   stop(): void { this.timers.forEach(clearInterval); this.timers = [] }
   dispose(): void { this.stop(); this.backend.dispose() }
@@ -109,26 +114,64 @@ export class Panel {
   }
   async toggleMute(target: Target): Promise<void> { await this.setMute(target, !(await this.level(target)).muted) }
 
-  pressTile(id: string): Promise<string | void> {
+  /** Runs the commands of the buttons that show a command output. */
+  private refreshCommands(): void {
+    const tiles = this.config().pages.flatMap((p) => p.tiles).filter((t) => t.show === 'result' && t.command?.trim())
+    for (const id of this.commands.keys()) if (!tiles.some((t) => t.id === id)) { this.commands.delete(id); delete this.state.results[id] }
+    for (const t of tiles) {
+      let c = this.commands.get(t.id)
+      if (!c || c.command !== t.command) this.commands.set(t.id, c = { command: t.command!, at: 0, running: false })
+      if (c.running || Date.now() - c.at < (t.every || 10) * 1000) continue
+      const mine = c
+      mine.running = true
+      mine.at = Date.now()
+      void output(mine.command).catch((e) => { console.warn('Display command:', e.message); return 'Error' }).then((text) => {
+        mine.running = false
+        if (this.commands.get(t.id) !== mine || this.state.results[t.id] === text) return
+        this.state.results[t.id] = text
+        this.onState()
+      })
+    }
+  }
+
+  /** A press runs the next step. "from" is the screen, for actions that change the screen. */
+  async pressTile(id: string, hold = false, from: string | null = null): Promise<string | void> {
     const tile = this.config().pages.flatMap((p) => p.tiles).find((t) => t.id === id)
     if (!tile) throw new Error('This button does not exist now')
-    return this.runAction(tile.action)
+    if (hold) return this.runList(tile.hold, from, id)
+    const now = (this.state.steps[id] || 0) % tile.steps.length
+    if (tile.steps.length > 1) { this.state.steps[id] = (now + 1) % tile.steps.length; this.onState() }
+    else delete this.state.steps[id]
+    return this.runList(tile.steps[now], from, id)
+  }
+
+  /** Runs actions in sequence. An error stops the list. */
+  async runList(list: Action[], from: string | null = null, tile?: string): Promise<string | void> {
+    let message: string | undefined
+    for (const a of list) message = (await this.runAction(a, from, tile)) || message
+    return message
   }
 
   /** Runs one action. Can return a short message for the user. */
-  async runAction(a: Action | Step): Promise<string | void> {
+  private async runAction(a: Action, from: string | null, tile?: string): Promise<string | void> {
     const b = this.backend
     switch (a.type) {
       case 'media': return b.media(a.cmd)
       case 'hotkey': return b.hotkey(a.keys)
-      case 'text': return b.text(a.text)
+      case 'text': return b.text(expand(a.text, { state: this.state, song: this.song, tile }))
       case 'open': if (!a.target.trim()) throw new Error('Nothing to open. Set a target in the editor.'); return b.open(a.target.trim())
       case 'launch': if (!a.target) throw new Error('No program is set. Select one in the editor.'); await (a.args?.trim() ? b.launch(a.target, a.name, a.args.trim()) : b.open(a.target)); return `Opening ${a.name || 'program'}`
       case 'command': if (!a.command.trim()) throw new Error('No command is set'); return b.command(a.command)
       case 'delay': return wait(a.ms)
-      case 'macro': for (const s of a.steps) { await this.runAction(s) } return
       case 'mute': return this.toggleMute(a.target)
-      case 'volume': return this.toggleMute(a.target)
+      case 'level': return this.adjust(a.target, a.mode === 'set' ? a.value - (await this.level(a.target)).volume : a.mode === 'up' ? a.value : -a.value)
+      case 'dial': case 'page': case 'music': return this.onScreen({ action: a, to: from })
+      case 'setvar': {
+        if (!a.name) throw new Error('The variable has no name. Set it in the editor.')
+        const old = this.state.vars[a.name] || '', value = expand(a.value, { state: this.state, song: this.song, tile })
+        this.state.vars[a.name] = a.mode === 'toggle' ? (old === 'yes' ? 'no' : 'yes') : a.mode === 'add' ? String(Math.round(((parseFloat(old) || 0) + (parseFloat(value) || 0)) * 1e6) / 1e6) : value
+        return this.onState()
+      }
       case 'system': return a.cmd === 'lock' ? b.lock() : a.cmd === 'sleep' ? b.sleep() : b.screenshot().then(() => 'Screenshot saved')
       case 'output': {
         const outs = (await b.audio()).outputs
@@ -140,7 +183,6 @@ export class Panel {
         void this.refreshAudio().catch(() => {})
         return next.name
       }
-      case 'monitor': case 'nowplaying': return
     }
   }
 }

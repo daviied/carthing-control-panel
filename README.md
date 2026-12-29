@@ -27,7 +27,7 @@ To remove the app: `sudo apt remove carthing-control-panel`.
 3. Connect the Car Thing. This is not necessary if you use it only from a different computer.
 
 ## Show Windows on a Car Thing that is connected to Ubuntu
-Both computers must have this app and be in the same network. The other direction works also.
+Both computers must have the same version of this app and be in the same network. The other direction works also.
 1. On the **Windows** computer: open **Other computers** and turn on **Allow other computers**. If Windows Firewall asks, allow **Private networks**.
 2. On the **Ubuntu** computer (with the Car Thing): open **Other computers** and click **Search**, or type the address that Windows shows. Click **Connect**.
 3. Both computers show a code. If the codes are the same, click **Approve** on Windows.
@@ -50,12 +50,24 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 - Drag a button to move it. Set its name, color, icon, or your own image.
 - The editor is also at `http://localhost:8899`. If the port is in use, the app uses the next free port.
 
+## Button settings
+The display and the actions of a button are separate. For example, a button can show the CPU load and open a website.
+- **Preset**: fills in all settings for a common button. Change them after that.
+- **Display**: text, icon, color, and one live value. The text can contain live values, for example `CPU $(cpu)`. **Shows > Command output of this button** runs your command again and again and shows its output.
+- **Press**: a list of actions, with waits. Add more steps to do different things on the next press.
+- **Hold**: actions for a press of half a second or more.
+- **Rules**: change the color, background, text, or icon when a live value matches. Example: if `CPU load` is above `80`, use red.
+- **Variables**: the action **Set a variable** keeps your own value, for example `recording = yes`. Show it as `$(my:recording)`, or use it in rules. Variables are empty after a restart of the app.
+
+Buttons from older versions convert automatically. A copy of the old config is in `config.json.v1`.
+
 ## Controls
 | Control | Function |
 |---|---|
 | Top buttons 1 to 4 | Select a page |
 | Dial | Change the volume |
 | Dial press | Mute |
+| Hold a button | Its Hold actions |
 | Tap a volume button | Move the dial to that volume. Tap again to go back to the main volume |
 | Fifth top button | Desktop app: music screen. DeskThing: its settings |
 | Dial press on the music screen | Play or pause |
@@ -81,7 +93,7 @@ Windows does not let a normal app send keys to a window that runs as administrat
 ## Data and security
 - The config is in `~/.deskthing-control-panel/config.json`. Use Export and Import to copy it to a different computer.
 - The editor can run commands. Thus it accepts connections from this computer only, and it blocks requests from other web pages.
-- Import only config files that you trust. A button can run a command.
+- Import only config files that you trust. A button can run a command, and a command display runs without a press.
 - The Car Thing connects to the app with a secret token, so other web pages cannot use the panel.
 - On Ubuntu, a udev rule lets programs of the logged-in user send keys.
 - The app cannot run in Docker, because a container cannot control the computer.

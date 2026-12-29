@@ -3,37 +3,61 @@ export type Target = string
 
 export type MediaCmd = 'playpause' | 'next' | 'prev' | 'stop'
 export type SystemCmd = 'lock' | 'sleep' | 'screenshot'
-export type Metric = 'cpu' | 'ram' | 'gpu' | 'temp' | 'net' | 'clock'
 
-export type Step =
+/** One thing that a button does. A list of them runs from the top to the bottom. */
+export type Action =
   | { type: 'hotkey'; keys: string }
   | { type: 'text'; text: string }
   | { type: 'open'; target: string }
   | { type: 'launch'; target: string; name: string; args?: string } // an installed program, from the list in the editor
   | { type: 'command'; command: string }
   | { type: 'media'; cmd: MediaCmd }
-  | { type: 'delay'; ms: number }
-
-export type Action =
-  | Exclude<Step, { type: 'delay' }>
-  | { type: 'macro'; steps: Step[] }
-  | { type: 'volume'; target: Target }
   | { type: 'mute'; target: Target }
+  | { type: 'level'; target: Target; mode: 'set' | 'up' | 'down'; value: number }
   | { type: 'system'; cmd: SystemCmd }
   | { type: 'output'; device: string } // device id, or "next"
-  | { type: 'monitor'; metric: Metric }
-  | { type: 'nowplaying' }
+  | { type: 'setvar'; name: string; mode: 'set' | 'add' | 'toggle'; value: string }
+  | { type: 'delay'; ms: number }
+  // These run on the screen:
+  | { type: 'dial'; target: Target }
+  | { type: 'page'; page: string } // page id, "next", or "prev"
+  | { type: 'music' }
+
+/** If the live value matches, the button changes its look. A later rule wins over an earlier one. */
+export interface Rule {
+  name: string
+  op: 'is' | 'not' | 'above' | 'below' | 'has'
+  value: string
+  color?: string
+  fill?: boolean
+  label?: string
+  icon?: string
+}
 
 export interface Tile {
   id: string
   slot: number
+  /** Can contain live values: $(cpu) */
   label: string
+  /** Icon name, or "none" */
   icon: string
   /** PNG data URL. Replaces the icon. */
   image?: string
   color: string
+  /** Use the color for the background */
+  fill?: boolean
+  big?: boolean
   confirm?: boolean
-  action: Action
+  /** Name of the live value that the button shows, "song", or "" */
+  show: string
+  /** For the live value "result": the command, and the seconds between two runs */
+  command?: string
+  every?: number
+  /** Each press runs the next step */
+  steps: Action[][]
+  /** Runs if the user holds the button */
+  hold: Action[]
+  rules: Rule[]
 }
 
 export interface Page {
@@ -44,7 +68,7 @@ export interface Page {
 }
 
 export interface Config {
-  version: 1
+  version: 2
   dialStep: number
   pages: Page[]
 }
@@ -64,11 +88,23 @@ export interface SysState {
   rx: number | null
   tx: number | null
 }
-export interface PanelState { audio: AudioState; sys: SysState }
+export interface PanelState {
+  audio: AudioState
+  sys: SysState
+  /** Button id to the number of its next step, from 0 */
+  steps: Record<string, number>
+  /** Button id to the output of its display command */
+  results: Record<string, string>
+  /** Variables of the user */
+  vars: Record<string, string>
+}
+/** A message to one screen: do this there */
+export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' }>; to: string | null }
 
 export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
-  sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null }
+  sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null },
+  steps: {}, results: {}, vars: {}
 }
 
 export interface Song {

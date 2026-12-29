@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Config } from '../shared/types'
@@ -12,7 +12,12 @@ export class Store {
   }
   private load(): Config {
     if (!existsSync(this.file)) return this.save(defaultConfig())
-    try { return cleanConfig(JSON.parse(readFileSync(this.file, 'utf8'))) } catch (e) {
+    try {
+      const raw = JSON.parse(readFileSync(this.file, 'utf8'))
+      // Version 1 had one function for each button. Keep a copy for an older app.
+      if (raw?.version === 1) { copyFileSync(this.file, `${this.file}.v1`); return this.save(raw) }
+      return cleanConfig(raw)
+    } catch (e) {
       renameSync(this.file, `${this.file}.bad`)
       console.error(`The config was damaged. A copy is in ${this.file}.bad:`, (e as Error).message)
       return this.save(defaultConfig())

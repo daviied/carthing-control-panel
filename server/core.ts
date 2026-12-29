@@ -33,11 +33,11 @@ export class Core {
       if (queued) return
       queued = true
       setTimeout(() => { queued = false; o.send('cp-state', this.panel.state) }, 40)
-    })
+    }, (a) => o.send('cp-do', a))
   }
 
   async start(): Promise<void> {
-    this.editor = await startEditor(this.store, this.panel, () => this.o.send('cp-config', this.store.config), this.o.desktop)
+    this.editor = await startEditor(this.store, this.panel, () => this.o.send('cp-config', this.store.config), () => this.awake(), this.o.desktop)
     // The desktop shortcut reads this file, because the port can change.
     mkdirSync(dirname(this.store.file), { recursive: true })
     writeFileSync(join(dirname(this.store.file), 'editor-url'), this.editor.url + '\n')
@@ -70,7 +70,7 @@ export class Core {
     return 'Editor is open on your computer'
   }
 
-  /** Sensors run only while a panel is on a screen. The client sends "cp-hello" each 10 seconds. */
+  /** Sensors run only while a screen or the editor shows them. The client sends "cp-hello" each 10 seconds. */
   private awake(): void {
     this.panel.start()
     if (this.o.loadArt && !this.musicTimer) {
@@ -90,6 +90,7 @@ export class Core {
     this.reading = true
     try {
       this.song = await this.panel.backend.nowPlaying().catch(() => null)
+      this.panel.song = this.song
       const { artUrl = '', ...song } = this.song || {}
       this.o.send('cp-song', this.song ? song : null)
       if (artUrl !== this.art.url) {
@@ -116,7 +117,7 @@ export class Core {
           if (this.art.data) this.o.send('cp-art', this.art.data)
         }
         return
-      case 'cp-press': return void this.attempt(() => panel.pressTile(String(p?.id)))
+      case 'cp-press': return void this.attempt(() => panel.pressTile(String(p?.id), !!p?.hold, typeof p?.from === 'string' ? p.from : null))
       case 'cp-mute': return void this.attempt(() => panel.toggleMute(String(p?.target)))
       case 'cp-volume': return void this.attempt(() => panel.adjust(String(p?.target), Number(p?.delta)))
       case 'cp-editor': return void this.attempt(() => this.openEditor())

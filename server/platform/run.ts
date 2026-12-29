@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process'
+import { exec, execFile, spawn } from 'node:child_process'
 import { totalmem, freemem } from 'node:os'
 
 // GUI apps on macOS and Linux do not get the shell PATH.
@@ -70,6 +70,17 @@ export function shell(command: string): Promise<void> {
       code ? reject(new Error(`Command stopped with code ${code}`)) : resolve()
     })
     child.unref()
+  })
+}
+
+/** Runs a user command and returns the start of its output. */
+export function output(command: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    exec(command, { timeout: 10000, env: userEnv(), windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+      const text = stdout.trim().split(/\r?\n/).slice(0, 3).join('\n').slice(0, 200)
+      if (err && !text) return reject(new Error(err.killed ? 'The command takes too long' : stderr.trim().split('\n').pop() || 'The command failed'))
+      resolve(text)
+    })
   })
 }
 

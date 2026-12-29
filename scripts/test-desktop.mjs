@@ -100,7 +100,7 @@ try {
   const setName = async (u, name, file) => {
     const { config } = await call(u, 'GET', '/api/state')
     config.pages[0].name = name
-    config.pages[0].tiles = [{ id: 'go', slot: 0, label: 'Go', icon: 'x', color: '#ffffff', action: { type: 'command', command: `echo ${name}> "${f(file)}"` } }]
+    config.pages[0].tiles = [{ id: 'go', slot: 0, label: 'Go', icon: 'x', color: '#ffffff', steps: [[{ type: 'command', command: `echo ${name}> "${f(file)}"` }]] }]
     await call(u, 'PUT', '/api/config', config)
   }
   await setName(url, 'GUEST', 'ran-guest'); await setName(hostUrl, 'HOST', 'ran-host')

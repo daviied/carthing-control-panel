@@ -1,4 +1,4 @@
-import { Action, COLORS, Config, MAX_PAGES, Page, SLOTS, Step, Tile } from './types'
+import { Action, COLORS, Config, MAX_PAGES, Page, Rule, SLOTS, Tile } from './types'
 
 const str = (v: unknown, max = 2000): string => (typeof v === 'string' ? v.slice(0, max) : '')
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T => (list.includes(v as T) ? (v as T) : list[0])
@@ -7,31 +7,64 @@ const int = (v: unknown, min: number, max: number, def: number): number =>
 
 const MEDIA = ['playpause', 'next', 'prev', 'stop'] as const
 
-function cleanStep(s: any): Step | null {
-  switch (s?.type) {
-    case 'hotkey': return { type: 'hotkey', keys: str(s.keys, 100) }
-    case 'text': return { type: 'text', text: str(s.text) }
-    case 'open': return { type: 'open', target: str(s.target) }
-    case 'launch': return { type: 'launch', target: str(s.target), name: str(s.name, 200), ...(typeof s.args === 'string' && s.args.trim() ? { args: str(s.args) } : {}) }
-    case 'command': return { type: 'command', command: str(s.command, 8000) }
-    case 'media': return { type: 'media', cmd: oneOf(s.cmd, MEDIA) }
-    case 'delay': return { type: 'delay', ms: int(s.ms, 0, 30000, 200) }
+export function cleanAction(a: any): Action | null {
+  const target = str(a?.target, 200) || 'master'
+  switch (a?.type) {
+    case 'hotkey': return { type: 'hotkey', keys: str(a.keys, 100) }
+    case 'text': return { type: 'text', text: str(a.text) }
+    case 'open': return { type: 'open', target: str(a.target) }
+    case 'launch': return { type: 'launch', target: str(a.target), name: str(a.name, 200), ...(typeof a.args === 'string' && a.args.trim() ? { args: str(a.args) } : {}) }
+    case 'command': return { type: 'command', command: str(a.command, 8000) }
+    case 'media': return { type: 'media', cmd: oneOf(a.cmd, MEDIA) }
+    case 'mute': return { type: 'mute', target }
+    case 'level': return { type: 'level', target, mode: oneOf(a.mode, ['set', 'up', 'down'] as const), value: int(a.value, 0, 100, 10) }
+    case 'system': return { type: 'system', cmd: oneOf(a.cmd, ['lock', 'sleep', 'screenshot'] as const) }
+    case 'output': return { type: 'output', device: str(a.device, 500) || 'next' }
+    case 'setvar': return { type: 'setvar', name: varName(a.name), mode: oneOf(a.mode, ['set', 'add', 'toggle'] as const), value: str(a.value, 200) }
+    case 'delay': return { type: 'delay', ms: int(a.ms, 0, 30000, 200) }
+    case 'dial': return { type: 'dial', target }
+    case 'page': return { type: 'page', page: str(a.page, 40) || 'next' }
+    case 'music': return { type: 'music' }
     default: return null
   }
 }
+const varName = (v: unknown): string => str(v, 60).replace(/[^\p{L}\p{N}_-]/gu, '_').slice(0, 30)
+const actions = (v: unknown): Action[] => (Array.isArray(v) ? v : []).slice(0, 50).map(cleanAction).filter(Boolean) as Action[]
+const color = (v: unknown): string | null => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null)
 
-export function cleanAction(a: any): Action | null {
+type Behavior = Pick<Tile, 'show' | 'steps' | 'hold' | 'rules'>
+const appVar = (kind: 'volume' | 'muted', t: string): string => (t === 'master' ? kind : t === 'mic' ? 'mic_' + kind : `${kind}:${t.replace(/^app:/, '')}`)
+
+/** A simple function to display, actions, and rules. The editor uses it for presets, and it converts version 1 buttons. */
+export function preset(a: any): Behavior | null {
+  const b: Behavior = { show: '', steps: [[]], hold: [], rules: [] }
   switch (a?.type) {
-    case 'macro': return { type: 'macro', steps: (Array.isArray(a.steps) ? a.steps : []).slice(0, 50).map(cleanStep).filter(Boolean) as Step[] }
-    case 'volume': return { type: 'volume', target: str(a.target, 200) || 'master' }
-    case 'mute': return { type: 'mute', target: str(a.target, 200) || 'master' }
-    case 'system': return { type: 'system', cmd: oneOf(a.cmd, ['lock', 'sleep', 'screenshot'] as const) }
-    case 'output': return { type: 'output', device: str(a.device, 500) || 'next' }
-    case 'monitor': return { type: 'monitor', metric: oneOf(a.metric, ['cpu', 'ram', 'gpu', 'temp', 'net', 'clock'] as const) }
-    case 'nowplaying': return { type: 'nowplaying' }
-    case 'delay': return null
-    default: return cleanStep(a) as Action | null
+    case 'macro': b.steps = [actions(a.steps)]; return b
+    case 'volume': { const target = str(a.target, 200) || 'master'; b.show = appVar('volume', target); b.steps = [[{ type: 'dial', target }]]; return b }
+    case 'monitor': { const m = oneOf(a.metric, ['cpu', 'ram', 'gpu', 'temp', 'net', 'clock'] as const); b.show = m === 'clock' ? 'time' : m; return b }
+    case 'nowplaying': b.show = 'song'; b.steps = [[{ type: 'music' }]]; return b
   }
+  const one = cleanAction(a)
+  if (!one) return null
+  b.steps = [[one]]
+  if (one.type === 'mute') b.rules = [{ name: appVar('muted', one.target), op: 'is', value: 'yes', fill: true }]
+  if (one.type === 'output' && one.device !== 'next') b.rules = [{ name: 'output_id', op: 'is', value: one.device, fill: true }]
+  return b
+}
+
+const cleanRule = (r: any): Rule | null => {
+  const name = str(r?.name, 200)
+  const c = color(r?.color)
+  return name ? {
+    name, op: oneOf(r.op, ['is', 'not', 'above', 'below', 'has'] as const), value: str(r.value, 500), ...(c ? { color: c } : {}),
+    ...(typeof r.fill === 'boolean' ? { fill: r.fill } : {}), ...(typeof r.label === 'string' ? { label: str(r.label, 200) } : {}), ...(r.icon ? { icon: str(r.icon, 40) } : {})
+  } : null
+}
+
+function cleanBehavior(t: any): Behavior | null {
+  if (!Array.isArray(t?.steps)) return preset(t?.action)
+  const steps = t.steps.slice(0, 10).map(actions) as Action[][]
+  return { show: str(t.show, 200), steps: steps.length ? steps : [[]], hold: actions(t.hold), rules: (Array.isArray(t.rules) ? t.rules : []).slice(0, 20).map(cleanRule).filter(Boolean) as Rule[] }
 }
 
 /** Accepts anything and returns a valid config. Throws when the input is not a config. */
@@ -48,23 +81,25 @@ export function cleanConfig(raw: any): Config {
     const used = new Set<number>()
     const tiles: Tile[] = []
     for (const t of Array.isArray(p?.tiles) ? p.tiles : []) {
-      const action = cleanAction(t?.action)
+      const behavior = cleanBehavior(t)
       const slot = int(t?.slot, -1, SLOTS, -1)
-      if (!action || slot < 0 || slot >= SLOTS || used.has(slot)) continue
+      if (!behavior || slot < 0 || slot >= SLOTS || used.has(slot)) continue
       used.add(slot)
       tiles.push({
-        id: uid(t.id), slot, label: str(t.label, 60), icon: str(t.icon, 40) || 'square',
-        color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : COLORS[0], ...(t.confirm ? { confirm: true } : {}),
-        ...(typeof t.image === 'string' && t.image.length < 80000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.image) ? { image: t.image } : {}), action
+        id: uid(t.id), slot, label: str(t.label, 200), icon: str(t.icon, 40) || 'square',
+        color: color(t.color) || COLORS[0],
+        ...(t.fill ? { fill: true } : {}), ...(t.big ? { big: true } : {}), ...(t.confirm ? { confirm: true } : {}),
+        ...(typeof t.image === 'string' && t.image.length < 80000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.image) ? { image: t.image } : {}),
+        ...(behavior.show === 'result' ? { command: str(t.command, 8000), every: int(t.every, 1, 3600, 10) } : {}), ...behavior
       })
     }
     return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: p?.kind === 'mixer' ? 'mixer' : 'grid', tiles }
   })
-  return { version: 1, dialStep: int(raw.dialStep, 1, 10, 2), pages }
+  return { version: 2, dialStep: int(raw.dialStep, 1, 10, 2), pages }
 }
 
 const [white, red, amber, , green, cyan, blue, violet] = COLORS
-const t = (slot: number, label: string, icon: string, color: string, action: Action, confirm = false): any =>
+const t = (slot: number, label: string, icon: string, color: string, action: object, confirm = false): any =>
   ({ slot, label, icon, color, action, confirm })
 
 export const defaultConfig = (): Config => cleanConfig({

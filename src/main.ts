@@ -1,10 +1,12 @@
 import { link } from '#link'
-import { Song } from '../shared/types'
-import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, SLOTS, Target, targetName, Tile } from '../shared/types'
+import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, SLOTS, Song, Target, targetName, Tile } from '../shared/types'
+import { view } from '../shared/vars'
 import { iconSvg } from '../shared/icons'
 import './style.css'
 
 const send = link.send
+const me = Math.random().toString(36).slice(2) // the name of this screen
+const HOLD = 500
 
 let config: Config | null = null
 let state: PanelState = EMPTY_STATE
@@ -41,11 +43,6 @@ const toast = (text: string, error: boolean): void => {
   flash('toast', error ? 4000 : 1800)
 }
 
-const rate = (v: number | null): string => {
-  if (v === null) return '–'
-  const m = (v * 8) / 1e6
-  return m >= 100 ? `${Math.round(m)} Mb/s` : m >= 1 ? `${m.toFixed(1)} Mb/s` : `${Math.round(m * 1000)} kb/s`
-}
 const setText = (e: HTMLElement, t: string): void => { if (e.textContent !== t) e.textContent = t }
 
 function selectDial(t: Target): void {
@@ -53,86 +50,71 @@ function selectDial(t: Target): void {
   update()
 }
 
-function buildTile(t: Tile): HTMLElement {
+function buildTile(t: Tile, mixer: boolean): HTMLElement {
   const b = el('div', 'tile') // Chrome 69 does not lay out flex in a <button>
   b.setAttribute('role', 'button')
   b.style.setProperty('--c', t.color)
   b.style.gridColumn = String((t.slot % 4) + 1)
   b.style.gridRow = String(Math.floor(t.slot / 4) + 1)
-  const top = el('div', 'top')
-  const icon = el('div', 'icon', t.image ? '' : iconSvg(t.icon))
-  if (t.image) {
-    const img = el('img') as HTMLImageElement
-    img.src = t.image
-    icon.appendChild(img)
-    icon.classList.add('image')
-  }
-  const label = el('div', 'label')
-  label.textContent = t.label
+  const top = el('div', 'top'), icon = el('div', 'icon'), value = el('div', 'value'), label = el('div', 'label'), bar = el('div', 'bar')
   top.appendChild(icon)
+  top.appendChild(value)
   b.appendChild(top)
   b.appendChild(label)
-  const a = t.action
-  const value = (small = false): HTMLElement => { const v = el('div', small ? 'value small' : 'value'); top.appendChild(v); return v }
-  const bar = (): HTMLElement => { const x = el('div', 'bar'); b.appendChild(x); return x }
-
-  if (a.type === 'volume') {
-    const v = value(), x = bar()
-    updaters.push(() => {
-      const l = levelOf(state.audio, a.target)
-      setText(v, l ? (l.muted ? 'Mute' : String(l.volume)) : '–')
-      x.style.transform = `scaleX(${l && !l.muted ? l.volume / 100 : 0})`
-      b.classList.toggle('target', dial === a.target)
-      b.classList.toggle('off', !l)
-    })
-    b.onclick = () => selectDial(a.target)
-    return b
-  }
-  if (a.type === 'monitor') {
-    const m = a.metric
-    const v = value(m === 'net'), x = m === 'net' || m === 'clock' ? null : bar()
-    updaters.push(() => {
-      if (m === 'clock') {
-        const d = new Date()
-        setText(v, `${d.getHours()}:${('0' + d.getMinutes()).slice(-2)}`)
-      } else if (m === 'net') {
-        v.innerHTML = `↓ ${rate(state.sys.rx)}<br>↑ ${rate(state.sys.tx)}`
-      } else {
-        const n = state.sys[m]
-        setText(v, n === null ? 'n/a' : m === 'temp' ? `${n}°` : `${n}%`)
-        x!.style.transform = `scaleX(${(n || 0) / 100})`
-      }
-    })
-    return b
-  }
-  if (a.type === 'nowplaying') {
+  b.appendChild(bar)
+  if (t.big) b.classList.add('big')
+  let cover: HTMLImageElement | null = null
+  if (t.show === 'song') {
     b.classList.add('song')
-    const img = el('img', 'art') as HTMLImageElement
-    img.onerror = () => { img.style.display = 'none' }
-    b.insertBefore(img, top)
-    if (link.standalone) b.onclick = () => setMusic(true)
-    updaters.push(() => {
-      setText(label, song ? `${song.title}${song.artist ? ' · ' + song.artist : ''}` : t.label)
+    cover = el('img', 'art') as HTMLImageElement
+    cover.onerror = () => { cover!.style.display = 'none' }
+    b.insertBefore(cover, top)
+  }
+  const dialTarget = t.steps.reduce((l, s) => l.concat(s), [] as Tile['steps'][0]).map((a) => (a.type === 'dial' ? a.target : '')).filter(Boolean)[0]
+  let shownIcon = ''
+  updaters.push(() => {
+    const v = view(t, { state, song })
+    const ask = asking === t.id
+    const key = v.image || v.icon
+    if (key !== shownIcon) {
+      shownIcon = key
+      icon.className = v.image ? 'icon image' : 'icon'
+      icon.innerHTML = v.image || v.icon === 'none' ? '' : iconSvg(v.icon)
+      if (v.image) { const img = el('img') as HTMLImageElement; img.src = v.image; icon.appendChild(img) }
+      icon.style.display = key === 'none' ? 'none' : ''
+    }
+    b.style.setProperty('--c', v.color)
+    setText(label, ask ? 'Tap again' : v.label)
+    setText(value, v.value || '')
+    value.className = 'value' + ((v.value || '').length > 6 ? ' small' : '')
+    bar.style.display = v.bar === null ? 'none' : ''
+    bar.style.transform = `scaleX(${v.bar || 0})`
+    b.classList.toggle('plain', key === 'none' && v.value === null)
+    b.classList.toggle('lines', key === 'none' || v.label.indexOf('\n') >= 0)
+    b.classList.toggle('active', v.fill)
+    b.classList.toggle('off', v.off)
+    b.classList.toggle('ask', ask)
+    b.classList.toggle('target', !!dialTarget && dial === dialTarget)
+    if (cover) {
       const src = song ? art : ''
-      if (img.getAttribute('src') !== src) { img.setAttribute('src', src); img.style.display = src ? '' : 'none' }
-    })
-    return b
-  }
-  if (a.type === 'mute') {
-    updaters.push(() => {
-      const l = levelOf(state.audio, a.target)
-      b.classList.toggle('active', !!l && l.muted)
-      b.classList.toggle('off', !l)
-    })
-  }
-  if (a.type === 'output' && a.device !== 'next') {
-    updaters.push(() => b.classList.toggle('active', state.audio.outputs.some((o) => o.id === a.device && o.active)))
-  }
-  if (t.confirm) updaters.push(() => {
-    b.classList.toggle('ask', asking === t.id)
-    setText(label, asking === t.id ? 'Tap again' : t.label)
+      if (cover.getAttribute('src') !== src) { cover.setAttribute('src', src); cover.style.display = src ? '' : 'none' }
+    }
   })
+
+  const hit = (): void => { b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 150) }
+  let timer = 0, held = false
+  if (t.hold.length) {
+    b.addEventListener('pointerdown', () => {
+      held = false
+      clearTimeout(timer)
+      timer = window.setTimeout(() => { held = true; hit(); send('cp-press', { id: t.id, hold: true, from: me }) }, HOLD)
+    })
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(type, () => clearTimeout(timer))
+  }
   b.onclick = () => {
+    if (held) { held = false; return }
+    if (mixer) return selectDial(dialTarget)
+    if (!t.steps.some((s) => s.length > 0)) return
     if (t.confirm && asking !== t.id) {
       asking = t.id
       clearTimeout(timers.ask)
@@ -140,9 +122,8 @@ function buildTile(t: Tile): HTMLElement {
       return update()
     }
     asking = null
-    b.classList.add('hit')
-    setTimeout(() => b.classList.remove('hit'), 150)
-    send('cp-press', { id: t.id })
+    hit()
+    send('cp-press', { id: t.id, from: me })
     update()
   }
   return b
@@ -150,7 +131,7 @@ function buildTile(t: Tile): HTMLElement {
 
 function mixerTiles(): Tile[] {
   const t = (target: Target, icon: string, color: string, slot: number): Tile =>
-    ({ id: target, slot, label: targetName(target), icon, color, action: { type: 'volume', target } })
+    ({ id: target, slot, label: targetName(target), icon, color, show: target === 'master' ? 'volume' : target === 'mic' ? 'mic_volume' : 'volume:' + target.slice(4), steps: [[{ type: 'dial', target }]], hold: [], rules: [] })
   const list = [t('master', 'volume-2', COLORS[2], 0)]
   if (state.audio.mic) list.push(t('mic', 'mic', COLORS[1], 1))
   for (const a of state.audio.apps) list.push(t('app:' + a.name, 'app-window', COLORS[4 + (list.length % 4)], list.length))
@@ -197,7 +178,7 @@ function render(): void {
   const p = config.pages[page]
   mixerKey = mixerSignature()
   const tiles = p.kind === 'mixer' ? mixerTiles() : p.tiles
-  tiles.forEach((t) => grid.appendChild(buildTile(t)))
+  tiles.forEach((t) => grid.appendChild(buildTile(t, p.kind === 'mixer')))
   if (!tiles.length) message('This page has no buttons.', 'Open the editor on your computer')
   update()
 }
@@ -342,6 +323,16 @@ link.on('cp-state', (d) => {
   if (config && mixerSignature() !== mixerKey) render()
   else update()
 })
+link.on('cp-do', ({ action: a, to }: ScreenAction) => {
+  if (!config || (to && to !== me)) return
+  if (a.type === 'music') { if (link.standalone) setMusic(true) }
+  else if (a.type === 'dial') selectDial(a.target)
+  else {
+    const n = config.pages.length, i = a.page === 'next' ? (page + 1) % n : a.page === 'prev' ? (page + n - 1) % n : config.pages.map((p) => p.id).indexOf(a.page)
+    if (i < 0) toast('This page does not exist now', true)
+    else go(i)
+  }
+})
 link.on('cp-toast', (d) => toast(d.text, d.error))
 link.on('cp-song', (d) => { song = d; songAt = Date.now(); update() })
 link.on('cp-art', (d) => { art = d || ''; update() })
@@ -351,7 +342,7 @@ link.on('cp-link', (text) => {
   box.style.display = text ? 'flex' : 'none'
 })
 link.onDown((down) => $('app').classList.toggle('down', down))
-if (link.standalone) setInterval(() => { if (showMusic) update() }, 500)
+setInterval(() => { if (config) update() }, 500) // clock and song position
 
 const hello = (): void => send('cp-hello', { full: !config })
 link.onUp(() => send('cp-hello', { full: true }))

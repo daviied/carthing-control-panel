@@ -10,6 +10,9 @@ import { Identity } from './identity'
 export const LINK_PORT = Number(process.env.CONTROL_PANEL_LINK_PORT) || 8898
 const HELLO = 'carthing-control-panel?'
 const REFUSED = 4001
+/** Changes when the messages or the buttons change, so that two versions do not mix. */
+const PROTOCOL = 2
+const OTHER_VERSION = 4002
 
 export interface RemoteSettings {
   allow: boolean
@@ -121,9 +124,10 @@ export class Remote {
       if (!guest) return ws.close(REFUSED)
       const known = this.s.guests.find((g) => g.id === guest)
       if (!known) return this.accept(ws, guest)
+      if (!new RegExp(`[?&]v=${PROTOCOL}(&|$)`).test(req.url || '')) return ws.close(OTHER_VERSION)
       this.live.set(ws, guest)
       this.o.onChange()
-      say(ws, 'welcome', null)
+      say(ws, 'welcome', { v: PROTOCOL })
       ws.on('message', (d) => { const m = parse(d); if (/^cp-/.test(m.type) && m.type !== 'cp-editor' && this.live.has(ws)) this.o.receive(m.type, m.payload) })
       ws.on('close', () => { this.live.delete(ws); this.o.onChange() })
     })
@@ -196,7 +200,7 @@ export class Remote {
     const [ip, port] = address.split(':')
     const { key, cert } = this.o.identity
     // The certificate is self-signed. The code after "open" compares its hash, and sends nothing before that.
-    return new WebSocket(`wss://${ip}:${port || LINK_PORT}/link`, { key, cert, rejectUnauthorized: false, minVersion: 'TLSv1.3', handshakeTimeout: 6000, maxPayload: 32 << 20, perMessageDeflate: false })
+    return new WebSocket(`wss://${ip}:${port || LINK_PORT}/link?v=${PROTOCOL}`, { key, cert, rejectUnauthorized: false, minVersion: 'TLSv1.3', handshakeTimeout: 6000, maxPayload: 32 << 20, perMessageDeflate: false })
   }
 
   private connect(): void {
@@ -215,6 +219,7 @@ export class Remote {
       last = Date.now()
       if (mine !== this.attempt || peer !== h.id) return ws.terminate()
       const m = parse(d)
+      if (m.type === 'welcome' && m.payload?.v !== PROTOCOL) return ws.close(OTHER_VERSION)
       if (m.type === 'welcome') {
         this.host = ws; this.failures = 0; this.problem = ''
         this.o.resetScreen(); this.o.onChange()
@@ -226,6 +231,7 @@ export class Remote {
       if (mine !== this.attempt) return
       if (this.host === ws) this.host = null
       if (code === REFUSED) this.problem = `${h.name} does not accept this computer. Connect it again in the editor.`
+      if (code === OTHER_VERSION) this.problem = `Install the same version of the app on ${h.name} and on this computer.`
       this.o.toScreen('cp-link', this.waiting)
       this.o.onChange()
       // The address of the host can change, so search for it also.

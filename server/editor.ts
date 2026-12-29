@@ -3,7 +3,9 @@ import { AddressInfo } from 'node:net'
 import { COLORS, DeviceStatus, MAX_PAGES, SLOTS } from '../shared/types'
 import { ICONS } from '../shared/icons'
 import { KEYS } from '../shared/keys'
-import { cleanAction, defaultConfig } from '../shared/config'
+import { cleanAction, defaultConfig, preset } from '../shared/config'
+import { varList, view } from '../shared/vars'
+import { Action } from '../shared/types'
 import { Panel } from './panel'
 import { Store } from './store'
 import html from './editor/index.html'
@@ -35,7 +37,7 @@ export interface DesktopApi {
  * - it checks the Host header, to stop DNS rebinding
  * - API calls need a custom header, which other web pages cannot send
  */
-export async function startEditor(store: Store, panel: Panel, onChange: () => void, desktop?: DesktopApi, port = 8899): Promise<{ server: Server; url: string }> {
+export async function startEditor(store: Store, panel: Panel, onChange: () => void, onLive: () => void, desktop?: DesktopApi, port = 8899): Promise<{ server: Server; url: string }> {
   const server = createServer(async (req, res) => {
     const send = (code: number, type: string, data: string): void => {
       res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' })
@@ -54,7 +56,7 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
         const [audio, notes] = await Promise.all([
           panel.backend.audio().catch(() => panel.state.audio), panel.backend.notes().catch(() => [])
         ])
-        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS), device: desktop?.status() || null })
+        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS), vars: varList({ ...panel.state, audio }), device: desktop?.status() || null })
       }
       if (desktop && route === 'GET /api/device') return json(200, desktop.status())
       if (desktop && route === 'POST /api/device') return json(200, await desktop.set(await body(req)))
@@ -68,10 +70,20 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
       }
       if (route === 'PUT /api/config') { const c = store.save(await body(req)); onChange(); return json(200, c) }
       if (route === 'POST /api/reset') { const c = store.save(defaultConfig()); onChange(); return json(200, c) }
+      if (route === 'GET /api/live') {
+        // The look of each button now, for the preview
+        onLive()
+        const ctx = { state: panel.state, song: panel.song }
+        return json(200, Object.fromEntries(store.config.pages.flatMap((p) => p.tiles).map((t) => { const { image, ...v } = view(t, ctx); return [t.id, { ...v, image: !!image }] })))
+      }
+      if (route === 'POST /api/preset') {
+        const p = preset(await body(req))
+        return p ? json(200, p) : json(400, { error: 'This preset does not exist' })
+      }
       if (route === 'POST /api/test') {
-        const a = cleanAction(await body(req))
-        if (!a) return json(400, { error: 'This action is not valid' })
-        return json(200, { message: (await panel.runAction(a)) || 'Done' })
+        const list = ((await body(req))?.actions || []).map(cleanAction) as (Action | null)[]
+        if (!list.length || list.includes(null)) return json(400, { error: 'There are no valid actions' })
+        return json(200, { message: (await panel.runList(list as Action[])) || 'Done' })
       }
       json(404, { error: 'Not found' })
     } catch (e) { json(400, { error: (e as Error).message }) }

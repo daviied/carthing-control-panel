@@ -71,6 +71,16 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 .step .row button { padding: 6px 9px; }
 #msg { margin-top: 10px; min-height: 22px; overflow-wrap: anywhere; } #msg.bad { color: var(--bad); }
 @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 6px 12px 40px; } header { padding: 12px; } #device { padding: 8px; } }
+#side textarea.label { min-height: 40px; font: inherit; field-sizing: content; }
+.sec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; } .sec > summary { cursor: pointer; font-weight: 650; } .sec .sec { border: 0; margin-top: 8px; padding-top: 0; } .sec .sec > summary { font-weight: 600; }
+.row.tight { margin-top: 8px; } .row.tight select { width: auto; flex: 1; margin: 0; min-width: 130px; } .check { font-weight: 400; } .stephead { border-top: 1px dashed var(--line); padding-top: 12px; }
+.step .row + div, .step > .row:not(:first-child) { margin-top: 8px; } .step .row input { margin: 0; } .step button[type=button] { margin-top: 5px; } [hidden] { display: none !important; }
+.colors { flex-wrap: wrap; } .colors .no { background: none; border-color: var(--line); color: var(--dim); font-size: 12px; line-height: 1; }
+.slot { position: relative; overflow: hidden; } .slot .top { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; gap: 6px; } .slot .top i { color: var(--c); flex: none; } .slot .top i:empty { display: none; }
+.slot em { font-style: normal; font-weight: 700; font-size: clamp(14px, 2.5vw, 30px); line-height: 1.1; white-space: pre; overflow: hidden; text-overflow: ellipsis; margin-left: auto; text-align: right; } .slot em.small { font-size: clamp(10px, 1.4vw, 17px); }
+.slot u { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--c); } .slot.fill { background: var(--c); color: #0c0e11; } .slot.fill .top i { color: #0c0e11; } .slot.fill u { background: #0c0e11; }
+.slot.off { opacity: .5; } .slot.lines > span { white-space: pre-line; overflow-wrap: break-word; } .slot.big > span { font-size: clamp(14px, 1.9vw, 23px); line-height: 1.15; } .slot.plain { justify-content: center; text-align: center; align-items: center; } .slot.plain .top { display: none; }
+@media (min-width: 861px) { main > section { position: sticky; top: 12px; } }
 </style>
 </head>
 <body>
@@ -119,35 +129,46 @@ const uid = () => Math.random().toString(36).slice(2, 10)
 
 let S, cfg, page = 0, sel = null, undo = [], timer, last
 const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.icons[n] || S.icons.square}</svg>`
-const tileIcon = (t) => t.image ? h('i', {}, h('img', { src: t.image, alt: '' })) : icon(t.icon, t.color)
 const icon = (n, color) => { const i = h('i', { style: { color: color || '' } }); i.innerHTML = svg(n); return i }
 
+// Actions: name in the list, start value, icon, button name
 const TYPES = {
   launch: ['Launch a program', { target: '', name: '' }, 'rocket', 'Program'],
   open: ['Open a website, file, or folder', { target: '' }, 'globe', 'Open'],
   hotkey: ['Keyboard shortcut', { keys: '' }, 'keyboard', 'Shortcut'],
-  macro: ['Macro (many steps)', { steps: [] }, 'zap', 'Macro'],
   text: ['Type text', { text: '' }, 'type', 'Type text'],
   command: ['Run a command', { command: '' }, 'terminal', 'Command'],
   media: ['Media control', { cmd: 'playpause' }, 'play', 'Play / pause'],
-  volume: ['Volume (for the dial)', { target: 'master' }, 'volume-2', 'Volume'],
   mute: ['Mute', { target: 'master' }, 'volume-x', 'Mute'],
-  output: ['Audio output', { device: 'next' }, 'headphones', 'Next output'],
+  level: ['Change a volume', { target: 'master', mode: 'up', value: 10 }, 'volume-2', 'Volume'],
+  output: ['Change the audio output', { device: 'next' }, 'headphones', 'Next output'],
   system: ['Lock, sleep, screenshot', { cmd: 'lock' }, 'lock', 'Lock'],
-  monitor: ['System monitor', { metric: 'cpu' }, 'cpu', 'CPU'],
-  nowplaying: ['Now playing', {}, 'music', 'Now playing'],
-  delay: ['Wait', { ms: 500 }]
+  dial: ['Car Thing: the dial controls…', { target: 'master' }, 'sliders-horizontal', 'Dial'],
+  page: ['Car Thing: go to a page', { page: 'next' }, 'layout-grid', 'Page'],
+  music: ['Car Thing: open the music screen', {}, 'music', 'Music'],
+  setvar: ['Set a variable', { name: '', mode: 'toggle', value: '' }, 'star', 'Variable'],
+  delay: ['Wait', { ms: 500 }, 'clock', 'Wait']
 }
-const STEPS = ['hotkey', 'text', 'launch', 'open', 'command', 'media', 'delay']
+// Presets fill in the display, the actions, and the rules.
+const PRESETS = [
+  ['Launch a program', { type: 'launch', target: '', name: '' }, 'rocket', 'Program'], ['Open a website, file, or folder', { type: 'open', target: '' }, 'globe', 'Open'],
+  ['Keyboard shortcut', { type: 'hotkey', keys: '' }, 'keyboard', 'Shortcut'], ['Run a command', { type: 'command', command: '' }, 'terminal', 'Command'],
+  ['Play / pause', { type: 'media', cmd: 'playpause' }, 'play', 'Play / pause'], ['Now playing', { type: 'nowplaying' }, 'music', 'Now playing'],
+  ['Volume, for the dial', { type: 'volume', target: 'master' }, 'volume-2', 'Volume'], ['Mute', { type: 'mute', target: 'master' }, 'volume-x', 'Mute'], ['Microphone mute', { type: 'mute', target: 'mic' }, 'mic-off', 'Mic mute'],
+  ['Next audio output', { type: 'output', device: 'next' }, 'headphones', 'Next output'], ['Lock', { type: 'system', cmd: 'lock' }, 'lock', 'Lock'],
+  ['Clock', { type: 'monitor', metric: 'clock' }, 'clock', 'Clock'], ['CPU load', { type: 'monitor', metric: 'cpu' }, 'cpu', 'CPU'], ['Memory use', { type: 'monitor', metric: 'ram' }, 'memory-stick', 'Memory'],
+  ['GPU load', { type: 'monitor', metric: 'gpu' }, 'gpu', 'GPU'], ['CPU temperature', { type: 'monitor', metric: 'temp' }, 'thermometer', 'CPU temp'], ['Network speed', { type: 'monitor', metric: 'net' }, 'network', 'Network']
+]
+const OPS = [['is', 'is'], ['not', 'is not'], ['above', 'is above'], ['below', 'is below'], ['has', 'contains']]
 const CHOICES = {
   media: ['cmd', 'Control', { playpause: ['Play / pause', 'play'], next: ['Next', 'skip-forward'], prev: ['Previous', 'skip-back'], stop: ['Stop', 'square'] }],
-  system: ['cmd', 'Function', { lock: ['Lock', 'lock'], sleep: ['Sleep', 'moon'], screenshot: ['Screenshot', 'camera'] }],
-  monitor: ['metric', 'Reading', { cpu: ['CPU', 'cpu'], ram: ['Memory', 'memory-stick'], gpu: ['GPU', 'gpu'], temp: ['CPU temp', 'thermometer'], net: ['Network', 'network'], clock: ['Clock', 'clock'] }]
+  system: ['cmd', 'Function', { lock: ['Lock', 'lock'], sleep: ['Sleep', 'moon'], screenshot: ['Screenshot', 'camera'] }]
 }
 
 // ---- save and undo
 const snapshot = () => { if (last !== undefined) { undo.push(last); undo = undo.slice(-50) } last = JSON.stringify(cfg) }
 function changed(redraw = true) {
+  if (sel) delete live[sel] // show the edit immediately
   $('status').textContent = 'Saving…'
   if (redraw) drawPanel()
   clearTimeout(timer)
@@ -157,7 +178,7 @@ async function save() {
   clearTimeout(timer); timer = null
   if (JSON.stringify(cfg) !== last) snapshot()
   $('undo').disabled = !undo.length
-  try { await api('PUT', 'config', cfg); $('status').textContent = 'Saved' } catch (e) { $('status').textContent = e.message }
+  try { await api('PUT', 'config', cfg); $('status').textContent = 'Saved'; readLive() } catch (e) { $('status').textContent = e.message }
 }
 $('undo').onclick = async () => {
   if (timer) await save()
@@ -193,6 +214,23 @@ const cur = () => cfg.pages[page]
 const tile = () => cur().tiles.find((t) => t.id === sel)
 const draw = () => { page = Math.min(page, cfg.pages.length - 1); $('undo').disabled = !undo.length; drawPanel(); drawPagebar(); drawSide() }
 
+let live = {} // the look of each button now, from the app
+function paint(b, t) {
+  const v = live[t.id] || { label: t.label, icon: t.icon, color: t.color, fill: t.fill, image: !!t.image, value: null, bar: null }
+  b.className = 'slot' + (t.id === sel ? ' on' : '') + (v.fill ? ' fill' : '') + (t.big ? ' big' : '') + (v.off ? ' off' : '') + (v.icon === 'none' && v.value === null ? ' plain' : '') + (v.icon === 'none' || v.label.includes('\n') ? ' lines' : '')
+  b.style.setProperty('--c', v.color)
+  const [i, em] = b.firstChild.children, key = v.image ? t.image : v.icon
+  if (b.icon !== key) { b.icon = key; i.innerHTML = v.image || key === 'none' ? '' : svg(key); if (v.image) i.append(h('img', { src: t.image, alt: '' })) }
+  em.textContent = v.value ?? ''; em.className = (v.value || '').length > 6 ? 'small' : ''
+  b.children[1].textContent = v.label
+  b.children[2].style.width = `${(v.bar || 0) * 100}%`
+}
+async function readLive() {
+  if (document.hidden || timer) return
+  try { live = await api('GET', 'live') } catch { return }
+  if (cur().kind !== 'grid') return
+  for (const t of cur().tiles) { const b = $('grid').children[t.slot]; if (b?.firstChild?.className === 'top') paint(b, t) }
+}
 function drawPanel() {
   $('tabs').replaceChildren(...cfg.pages.map((p, i) => h('button', { className: i === page ? 'on' : '', onclick: () => { page = i; sel = null; draw() } }, p.name)),
     ...(cfg.pages.length < S.maxPages ? [h('button', { onclick: addPage }, '+ Page')] : []))
@@ -204,8 +242,9 @@ function drawPanel() {
   g.replaceChildren(...Array.from({ length: S.slots }, (_, slot) => {
     const t = cur().tiles.find((x) => x.slot === slot)
     const b = t
-      ? h('button', { className: 'slot' + (t.id === sel ? ' on' : ''), draggable: true, onclick: () => { sel = t.id; draw() } }, tileIcon(t), h('span', {}, t.label))
+      ? h('button', { className: 'slot', draggable: true, onclick: () => { sel = t.id; draw() } }, h('div', { className: 'top' }, h('i'), h('em')), h('span'), h('u'))
       : h('button', { className: 'slot none', 'aria-label': 'Add a button', onclick: () => add(slot) }, icon('plus'))
+    if (t) paint(b, t)
     if (t) b.ondragstart = (e) => { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move' }
     b.ondragover = (e) => { e.preventDefault(); b.classList.add('over') }
     b.ondragleave = () => b.classList.remove('over')
@@ -221,8 +260,7 @@ function drawPanel() {
   }))
 }
 function add(slot) {
-  const [, d, ic, label] = TYPES.launch
-  const t = { id: uid(), slot, label, icon: ic, color: S.colors[0], action: { type: 'launch', ...d } }
+  const t = { id: uid(), slot, label: 'Program', icon: 'rocket', color: S.colors[0], show: '', steps: [[{ type: 'launch', target: '', name: '' }]], hold: [], rules: [] }
   cur().tiles.push(t); sel = t.id; draw(); changed(false)
 }
 function addPage() {
@@ -294,7 +332,9 @@ function programPicker(a, onprogram) {
     list.textContent = 'Loading…'
     api('GET', 'programs').then((p) => { programs = p; show(search.value.trim().toLowerCase()) }, (e) => { list.textContent = e.message })
   }
-  return h('div', { className: 'f' }, h('b', {}, 'Program'), now, search, list)
+  const box = h('div', { hidden: !!a.target }, search, list)
+  const change = h('button', { type: 'button', hidden: !a.target, onclick: () => { box.hidden = false; change.hidden = true; search.focus() } }, 'Change program')
+  return h('div', { className: 'f' }, h('b', {}, 'Program'), now, change, box)
 }
 // Every image becomes a small PNG, because the Car Thing browser is old and the config must stay small.
 const toPng = (src) => new Promise((resolve, reject) => {
@@ -316,42 +356,105 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
     const [k, label, opts] = CHOICES[a.type]
     return [field(label, select(a[k], Object.entries(opts).map(([v, [l]]) => [v, l]), (v) => { a[k] = v; onpick(...opts[v]); changed() }))]
   }
-  const apps = S.audio.apps.map((x) => ['app:' + x.name, x.name])
+  const targets = () => [['master', 'Main volume'], ['mic', 'Microphone'], ...S.audio.apps.map((x) => ['app:' + x.name, x.name])]
+  const appHint = () => S.platform === 'darwin' ? 'macOS does not support volume for each app' : 'To see an app here, play audio in it and load this page again'
   switch (a.type) {
     case 'launch': return [programPicker(a, onprogram), field('Flags', h('input', { value: a.args || '', spellcheck: false, placeholder: '--new-window https://example.com', oninput: (e) => { a.args = e.target.value; changed(false) } }), 'Optional. Put text with spaces in "quotes".')]
     case 'open': return [field('Target', text('target', 'input', { placeholder: { win32: 'https://… or C:\\Program Files\\App\\app.exe', darwin: 'https://… or Safari or ~/Documents' }[S.platform] || 'https://… or firefox or /home/me/Documents' }), 'A web address, file, folder, or program name')]
     case 'hotkey': return [field('Shortcut', hotkeyInput(a), 'Use "mod" for Ctrl on Windows and Linux, and Cmd on macOS')]
-    case 'text': return [field('Text', text('text', 'textarea'), 'Do not store passwords here. The config file is plain text.')]
+    case 'text': return [field('Text', text('text', 'textarea'), 'Can contain live values. Do not store passwords here: the config file is plain text.')]
     case 'command': return [field('Command', text('command', 'textarea'), S.platform === 'win32' ? 'Runs in cmd.exe with your user rights' : 'Runs in /bin/sh with your user rights')]
     case 'delay': return [field('Milliseconds', h('input', { type: 'number', min: 0, max: 30000, step: 50, value: a.ms, oninput: (e) => { a.ms = +e.target.value; changed(false) } }))]
-    case 'volume': case 'mute': return [field('Target', select(a.target, [['master', 'Main volume'], ['mic', 'Microphone'], ...apps], (v) => { a.target = v; onpick(v.startsWith('app:') ? v.slice(4) : null, null); changed() }),
-      S.platform === 'darwin' ? 'macOS does not support volume for each app' : 'To see an app here, play audio in it and load this page again')]
+    case 'mute': case 'dial': return [field('Target', select(a.target, targets(), (v) => { a.target = v; onpick(v.startsWith('app:') ? v.slice(4) : null, null); changed() }), appHint())]
+    case 'level': return [field('Target', select(a.target, targets(), (v) => { a.target = v; changed(false) }), appHint()),
+      h('div', { className: 'row' }, select(a.mode, [['up', 'Turn up by'], ['down', 'Turn down by'], ['set', 'Set to']], (v) => { a.mode = v; changed(false) }),
+        h('input', { type: 'number', min: 0, max: 100, value: a.value, 'aria-label': 'Percent', oninput: (e) => { a.value = +e.target.value; changed(false) } }), '%')]
+    case 'page': return [field('Page', select(a.page, [['next', 'Next page'], ['prev', 'Previous page'], ...cfg.pages.map((p) => [p.id, p.name])], (v) => { a.page = v; changed(false) }))]
+    case 'setvar': return [field('Variable name', h('input', { value: a.name, maxLength: 30, spellcheck: false, placeholder: 'recording', oninput: (e) => { a.name = e.target.value.replace(/[^\p{L}\p{N}_-]/gu, '_'); changed(false) }, onchange: (e) => { e.target.value = a.name; drawSide() } }), 'Your own value. Show it or use it in rules. It is empty after a restart of the app.'),
+      field('Change', select(a.mode, [['toggle', 'Change between yes and no'], ['set', 'Set to'], ['add', 'Add']], (v) => { a.mode = v; drawSide(); changed(false) })),
+      ...(a.mode === 'toggle' ? [] : [field('Value', text('value', 'input', { placeholder: a.mode === 'add' ? '1 or -1' : '' }))])]
     case 'output': return [field('Device', select(a.device, [['next', 'Next device'], ...S.audio.outputs.map((o) => [o.id, o.name])], (v) => { a.device = v; onpick(S.audio.outputs.find((o) => o.id === v)?.name || 'Next output', null); changed() }))]
-    case 'macro': return [h('div', { className: 'f', style: { marginTop: '13px', fontWeight: 600 } }, 'Steps'), ...a.steps.map((s, i) => h('div', { className: 'step' },
-        h('div', { className: 'row' }, select(s.type, STEPS.map((k) => [k, TYPES[k][0]]), (v) => { a.steps[i] = { type: v, ...TYPES[v][1] }; drawSide(); changed(false) }),
-          h('button', { disabled: i === 0, 'aria-label': 'Move step up', onclick: () => { a.steps.splice(i - 1, 0, a.steps.splice(i, 1)[0]); drawSide(); changed(false) } }, '↑'),
-          h('button', { className: 'bad', 'aria-label': 'Delete step', onclick: () => { a.steps.splice(i, 1); drawSide(); changed(false) } }, '✕')),
-        actionFields(s))),
-      h('div', { className: 'row' }, h('button', { onclick: () => { a.steps.push({ type: 'hotkey', keys: '' }); drawSide(); changed(false) } }, '+ Add step'))]
     default: return []
   }
 }
+// Live values, and the variables that the actions of the user set
+const varOptions = () => {
+  const mine = new Set(cfg.pages.flatMap((p) => p.tiles).flatMap((t) => [...t.steps.flat(), ...t.hold]).filter((a) => a.type === 'setvar' && a.name).map((a) => a.name))
+  return [...S.vars, ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n])]
+}
+const colorRow = (value, onpick, none) => h('div', { className: 'colors' },
+  none ? h('button', { className: 'no' + (value ? '' : ' on'), title: none, 'aria-label': none, onclick: () => onpick(null) }, '✕') : null,
+  S.colors.map((c) => h('button', { style: { background: c }, className: c === value ? 'on' : '', 'aria-label': 'Color ' + c, onclick: () => onpick(c) })))
+const iconPicker = (value, onpick, extra) => {
+  const box = h('div', { className: 'icons' })
+  const show = (q = '') => box.replaceChildren(...[...extra, ...Object.keys(S.icons)].filter((n) => (n || 'no change').includes(q)).map((n) => {
+    const b = h('button', { title: n || 'No change', 'aria-label': n || 'No change', className: n === value ? 'on' : '', onclick: () => { value = n; onpick(n); show(q) } })
+    if (n && n !== 'none') b.innerHTML = svg(n); else b.textContent = n ? '∅' : '✕'
+    return b
+  }))
+  show()
+  return [h('input', { type: 'search', placeholder: 'Search icons', 'aria-label': 'Search icons', oninput: (e) => show(e.target.value.trim().toLowerCase()) }), box]
+}
+const opened = {} // sections that the user opened or closed
+const section = (name, title, isOpen, ...kids) => {
+  const d = h('details', { className: 'sec', open: opened[name] ?? isOpen }, h('summary', {}, title), ...kids)
+  d.ontoggle = () => { opened[name] = d.open }
+  return d
+}
+const redraw = () => { drawPanel(); drawSide(); changed(false) }
+
+function actionList(list, first) {
+  const move = (i, d) => { list.splice(i + d, 0, list.splice(i, 1)[0]); redraw() }
+  return [...list.map((a, i) => h('div', { className: 'step' },
+    h('div', { className: 'row' },
+      select(a.type, Object.entries(TYPES).map(([k, v]) => [k, v[0]]), (v) => { list[i] = { type: v, ...structuredClone(TYPES[v][1]) }; if (i === 0 && first) first.auto(TYPES[v][3], TYPES[v][2]); redraw() }),
+      h('button', { disabled: i === 0, 'aria-label': 'Move action up', onclick: () => move(i, -1) }, '↑'),
+      h('button', { className: 'bad', 'aria-label': 'Delete action', onclick: () => { list.splice(i, 1); redraw() } }, '✕')),
+    actionFields(a, ...(i === 0 && first ? [first.auto, first.program(a)] : [])))),
+  h('div', { className: 'row' }, h('button', { onclick: () => { list.push({ type: list.length ? 'delay' : 'hotkey', ...structuredClone(TYPES[list.length ? 'delay' : 'hotkey'][1]) }); redraw() } }, '+ Add action'),
+    list.length ? h('button', { onclick: () => test(list) }, 'Test') : null)]
+}
+async function test(list) {
+  const msg = $('msg')
+  msg.className = ''; msg.textContent = 'Running…'
+  try { msg.textContent = (await api('POST', 'test', { actions: list })).message } catch (e) { msg.className = 'bad'; msg.textContent = e.message }
+}
+
+function ruleCard(t, r, i) {
+  return h('div', { className: 'step' },
+    h('div', { className: 'row' }, h('b', { style: { flex: 1 } }, 'If'),
+      h('button', { disabled: i === 0, 'aria-label': 'Move rule up', onclick: () => { t.rules.splice(i - 1, 0, t.rules.splice(i, 1)[0]); redraw() } }, '↑'),
+      h('button', { className: 'bad', 'aria-label': 'Delete rule', onclick: () => { t.rules.splice(i, 1); redraw() } }, '✕')),
+    h('div', { 'aria-label': 'Live value' }, select(r.name, [...(r.name === 'output_id' ? [['output_id', 'Audio output (device id)']] : []), ...varOptions()], (v) => { r.name = v; redraw() })),
+    h('div', { className: 'row' }, select(r.op, OPS, (v) => { r.op = v; changed(false) }), h('input', { value: r.value, 'aria-label': 'Value', placeholder: 'yes, 80, …', oninput: (e) => { r.value = e.target.value; changed(false) } })),
+    h('div', { className: 'f' }, h('b', {}, 'then color')), colorRow(r.color, (c) => { if (c) r.color = c; else delete r.color; redraw() }, 'Do not change the color'),
+    field('Background', select(r.fill === undefined ? 'same' : r.fill ? 'fill' : 'dark', [['same', 'Do not change'], ['fill', 'Use the color'], ['dark', 'Dark']], (v) => { if (v === 'same') delete r.fill; else r.fill = v === 'fill'; changed(false) })),
+    field('Text', h('input', { value: r.label ?? '', placeholder: 'Do not change', oninput: (e) => { if (e.target.value) r.label = e.target.value; else delete r.label; changed(false) } })),
+    section(`rule-icon-${i}`, r.icon ? `Icon: ${r.icon}` : 'Icon: do not change', false, iconPicker(r.icon || '', (n) => { if (n) r.icon = n; else delete r.icon; changed(false) }, ['', 'none'])))
+}
+
 function drawSide() {
   const t = tile(), side = $('side')
   if (!t) { side.replaceChildren(h('h2', {}, 'No button selected'), h('p', { className: 'sub' }, cur().kind === 'mixer' ? 'A mixer page has no button settings.' : 'Select a button, or click an empty space.')); return }
-  const labelInput = h('input', { value: t.label, maxLength: 60, oninput: (e) => { t.label = e.target.value; changed() } })
+  const oldMsg = $('msg'), msg = h('p', { id: 'msg', role: 'status', className: oldMsg?.className || '' }, oldMsg && side.tile === t.id ? oldMsg.textContent : '')
+  side.tile = t.id
+  const label = h('textarea', { className: 'label', rows: 1, maxLength: 200, value: t.label, spellcheck: false, oninput: (e) => { t.label = e.target.value; changed() } })
   // A new function also sets the name and the icon, unless the user changed the name.
-  const auto = (label, ic, force) => {
-    const known = [...Object.values(TYPES).map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), '']
+  const auto = (name, ic) => {
+    const known = [...Object.values(TYPES).map((x) => x[3]), ...PRESETS.map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), '']
     if (!known.includes(t.label)) return
-    if (label) t.label = labelInput.value = label
-    if (ic) { t.icon = ic; if (!force) drawIcons() }
+    if (name) t.label = label.value = name
+    if (ic) { t.icon = ic; delete t.image }
   }
-  const icons = h('div', { className: 'icons' })
-  const drawIcons = (q = '') => icons.replaceChildren(...Object.keys(S.icons).filter((n) => n.includes(q)).map((n) => {
-    const b = h('button', { title: n, 'aria-label': n, className: n === t.icon ? 'on' : '', onclick: () => { t.icon = n; delete t.image; drawImage(); drawIcons(q); changed() } }); b.innerHTML = svg(n); return b
-  }))
-  drawIcons()
+  const program = (a) => async (p) => {
+    // The first program gives the button its name and icon.
+    t.label = label.value = p.name.slice(0, 60)
+    const { icon: src } = await api('GET', 'program-icon?target=' + encodeURIComponent(p.target)).catch(() => ({}))
+    if (a.target !== p.target) return
+    if (src) t.image = await toPng(src).catch(() => undefined)
+    else delete t.image
+    drawImage(); changed()
+  }
   const imageRow = h('div', { className: 'row' })
   const drawImage = () => imageRow.replaceChildren(
     t.image ? h('img', { src: t.image, alt: 'Button image', width: 34, height: 34 }) : '',
@@ -366,32 +469,49 @@ function drawSide() {
     } }, 'Use an image'),
     t.image ? h('button', { type: 'button', onclick: () => { delete t.image; drawImage(); changed() } }, 'Remove image') : '')
   drawImage()
-  const msg = h('p', { id: 'msg', role: 'status' })
-  const noTest = ['volume', 'monitor', 'nowplaying'].includes(t.action.type)
+  const usePreset = async (e) => {
+    const [, action, ic, name] = PRESETS[e.target.value]
+    try { Object.assign(t, await api('POST', 'preset', action)) } catch (x) { $('status').textContent = x.message; return }
+    delete t.image; t.icon = ic; t.label = name; delete t.confirm; draw(); changed(false)
+  }
+  const check = (k, text) => h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !!t[k], onchange: (e) => { if (e.target.checked) t[k] = true; else delete t[k]; changed() } }), ' ' + text)
+  const insert = h('select', { 'aria-label': 'Insert a live value in the text', onchange: () => {
+    const at = label.selectionStart ?? label.value.length
+    label.setRangeText(`$(${insert.value})`, at, label.selectionEnd ?? at, 'end'); t.label = label.value; insert.value = ''; changed(); label.focus()
+  } }, h('option', { value: '' }, '+ Live value'), varOptions().filter(([v]) => v !== 'net').map(([v, l]) => h('option', { value: v }, l)))
+  const steps = t.steps
   side.replaceChildren(
-    h('h2', {}, 'Button'),
-    field('Function', select(t.action.type, Object.entries(TYPES).filter(([k]) => k !== 'delay').map(([k, v]) => [k, v[0]]), (v) => {
-      if (t.action.type === 'launch') delete t.image
-      t.action = { type: v, ...structuredClone(TYPES[v][1]) }; auto(TYPES[v][3], TYPES[v][2], true); draw(); changed(false)
-    })),
-    ...actionFields(t.action, auto, async (p) => {
-      t.label = labelInput.value = p.name.slice(0, 60)
-      const { icon: src } = await api('GET', 'program-icon?target=' + encodeURIComponent(p.target)).catch(() => ({}))
-      if (t.action.target !== p.target) return
-      if (src) t.image = await toPng(src).catch(() => undefined)
-      else delete t.image
-      drawImage(); changed()
-    }),
-    field('Name', labelInput),
-    h('div', { className: 'f', style: { marginTop: '13px', fontWeight: 600 } }, 'Color'),
-    h('div', { className: 'colors' }, S.colors.map((c) => h('button', { style: { background: c }, className: c === t.color ? 'on' : '', 'aria-label': 'Color ' + c, onclick: () => { t.color = c; draw(); changed(false) } }))),
-    field('Icon', h('input', { placeholder: 'Search icons', oninput: (e) => drawIcons(e.target.value.trim().toLowerCase()) })), icons, imageRow,
-    noTest ? '' : h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: !!t.confirm, onchange: (e) => { t.confirm = e.target.checked; changed(false) } }), 'Tap twice to run'),
+    h('div', { className: 'row', style: { marginTop: 0 } }, h('h2', { style: { flex: 1, margin: 0 } }, 'Button'),
+      h('select', { style: { width: '170px', margin: 0 }, 'aria-label': 'Start from a preset', onchange: usePreset }, h('option', { value: '', selected: true, disabled: true }, 'Use a preset…'), PRESETS.map((p, i) => h('option', { value: i }, p[0])))),
+
+    section('look', 'Display', true,
+      field('Text', label), h('div', { className: 'row tight' }, insert, check('big', 'Large')),
+      field('Shows', select(t.show, [['', 'Only the text and icon'], ['song', 'Song and album art'], ...varOptions()], (v) => { t.show = v; if (v === 'result') { t.command ??= ''; t.every ??= 10 } redraw() }), 'It does not have to match the actions below'),
+      ...(t.show === 'result' ? [
+        field('Command to show', h('textarea', { value: t.command || '', spellcheck: false, oninput: (e) => { t.command = e.target.value; changed(false) } }), 'The button shows the first lines of its output. It runs again and again, so do not change things with it.'),
+        field('Seconds between two runs', h('input', { type: 'number', min: 1, max: 3600, value: t.every || 10, oninput: (e) => { t.every = +e.target.value; changed(false) } }))] : []),
+      h('div', { className: 'f' }, h('b', {}, 'Color')), colorRow(t.color, (c) => { t.color = c; redraw() }), h('div', { className: 'row tight' }, check('fill', 'Color the background')),
+      section('icon', t.image ? 'Icon: image' : `Icon: ${t.icon}`, false, iconPicker(t.image ? '' : t.icon, (n) => { t.icon = n; delete t.image; drawImage(); changed() }, ['none']), imageRow)),
+
+    section('press', steps.length > 1 ? `Press: ${steps.length} steps` : 'Press', true,
+      ...steps.flatMap((list, i) => [
+        steps.length > 1 ? h('div', { className: 'row stephead' }, h('b', { style: { flex: 1 } }, `Press ${i + 1}`), h('button', { className: 'bad', onclick: () => { steps.splice(i, 1); redraw() } }, 'Delete step')) : null,
+        ...actionList(list, i === 0 ? { auto, program } : null)]),
+      h('div', { className: 'row tight' }, steps.length < 10 ? h('button', { onclick: () => { steps.push([]); redraw() } }, '+ Different actions for the next press') : null, check('confirm', 'Tap twice to run'))),
+
+    section('hold', t.hold.length ? `Hold: ${t.hold.length} action${t.hold.length > 1 ? 's' : ''}` : 'Hold', false, h('p', { className: 'sub' }, 'Runs when you hold the button for half a second.'), ...actionList(t.hold)),
+
+    section('rules', t.rules.length ? `Rules: ${t.rules.length}` : 'Rules', false, h('p', { className: 'sub' }, 'Change the look when a live value matches. If two rules match, the lower rule wins.'),
+      ...t.rules.map((r, i) => ruleCard(t, r, i)),
+      h('div', { className: 'row' }, h('button', { onclick: () => { t.rules.push({ name: t.show && t.show !== 'song' ? t.show : 'cpu', op: 'above', value: '80', color: S.colors[1] }); redraw() } }, '+ Add rule'))),
+
     h('div', { className: 'row' },
-      noTest ? '' : h('button', { className: 'main', onclick: async () => {
-        msg.className = ''; msg.textContent = 'Running…'
-        try { msg.textContent = (await api('POST', 'test', t.action)).message } catch (e) { msg.className = 'bad'; msg.textContent = e.message }
-      } }, 'Test'),
+      h('button', { onclick: () => {
+        const free = Array.from({ length: S.slots }, (_, i) => i).find((i) => !cur().tiles.some((x) => x.slot === i))
+        if (free === undefined) { msg.className = 'bad'; msg.textContent = 'This page is full'; return }
+        const c = { ...structuredClone(t), id: uid(), slot: free }
+        cur().tiles.push(c); sel = c.id; draw(); changed(false)
+      } }, 'Duplicate'),
       h('button', { className: 'bad', onclick: () => { cur().tiles = cur().tiles.filter((x) => x !== t); sel = null; draw(); changed(false) } }, 'Delete')),
     msg)
 }
@@ -477,6 +597,7 @@ try {
   cfg = S.config; last = JSON.stringify(cfg)
   $('notes').replaceChildren(...S.notes.map((n) => h('p', {}, n)))
   draw()
+  readLive(); setInterval(readLive, 1500)
   if (S.device) { deviceBar(); $('help').textContent += ' The fifth button opens the music screen. The back button closes it.' }
 } catch (e) { $('status').textContent = e.message }
 </script>

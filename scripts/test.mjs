@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 
-const cfgFile = join(mkdtempSync(join(tmpdir(), 'cp-test-')), 'sub', 'config.json')
+const cfgFile = join(mkdtempSync(join(tmpdir(), 'cp-test-')), 'config.json')
+const old = (id, slot, action) => ({ id, slot, label: id, icon: 'x', color: '#4cd787', action })
+writeFileSync(cfgFile, JSON.stringify({ version: 1, dialStep: 3, pages: [{ id: 'p1', name: 'Old', kind: 'grid', tiles: [old('vol', 0, { type: 'volume', target: 'app:Firefox' }), old('mac', 1, { type: 'macro', steps: [{ type: 'hotkey', keys: 'ctrl+c' }, { type: 'delay', ms: 5 }] }), old('cpu', 2, { type: 'monitor', metric: 'cpu' }), old('mute', 3, { type: 'mute', target: 'mic' })] }, { name: 'B' }, { name: 'C', kind: 'mixer' }, { name: 'D' }] }))
 const w = new Worker(resolve('dist/server/index.js'), { env: { ...process.env, CONTROL_PANEL_CONFIG: cfgFile }, stdout: true })
 let log = ''
 w.stdout.on('data', (d) => { log += d })
@@ -29,7 +31,11 @@ ok('server starts')
 say('cp-hello', { full: true })
 const cfg = (await until(() => got.find((m) => m.type === 'cp-config'), 'config')).payload
 assert.equal(cfg.pages.length, 4)
-ok('client gets the config')
+const [vol, mac, cpu, mute] = cfg.pages[0].tiles
+assert.deepEqual([vol.show, vol.steps], ['volume:Firefox', [[{ type: 'dial', target: 'app:Firefox' }]]])
+assert.equal(mac.steps[0].length, 2); assert.equal(cpu.show, 'cpu'); assert.deepEqual(mute.rules, [{ name: 'mic_muted', op: 'is', value: 'yes', fill: true }])
+assert.equal(JSON.parse(readFileSync(cfgFile + '.v1', 'utf8')).version, 1)
+ok('client gets the config, and old buttons convert')
 
 const st = (await until(() => got.find((m) => m.type === 'cp-state' && m.payload.sys.cpu !== null && m.payload.sys.ram > 0 && m.payload.sys.rx !== null), 'sensors')).payload
 ok('sensors: ' + JSON.stringify(st.sys))
@@ -37,7 +43,7 @@ ok('sensors: ' + JSON.stringify(st.sys))
 const s = await (await call('GET', '/api/state')).json()
 ok('audio: ' + JSON.stringify(s.audio))
 if (process.env.REQUIRE_HELPER || process.platform === 'win32') {
-  const r = await (await call('POST', '/api/test', { type: 'output', device: 'next' })).json()
+  const r = await (await call('POST', '/api/test', { actions: [{ type: 'output', device: 'next' }] })).json()
   // A computer without a sound card gives this message. A broken helper gives a different one.
   assert.ok(r.message || r.error === 'No audio outputs found', r.error)
   ok('audio helper answers: ' + (r.message || r.error))
@@ -57,7 +63,7 @@ if (process.platform === 'linux') {
   const d = mkdtempSync(join(tmpdir(), 'cp-flags-'))
   writeFileSync(join(d, 'show'), `#!/bin/sh\nfor a in "$@"; do printf '[%s]' "$a"; done > ${d}/out\n`, { mode: 0o755 })
   writeFileSync(join(d, 'x.desktop'), `[Desktop Entry]\nType=Application\nName=Show\nExec="${d}/show" --own %U\n`)
-  const r = await (await call('POST', '/api/test', { type: 'launch', target: join(d, 'x.desktop'), name: 'Show', args: '--profile "My Work"' })).json()
+  const r = await (await call('POST', '/api/test', { actions: [{ type: 'launch', target: join(d, 'x.desktop'), name: 'Show', args: '--profile "My Work"' }] })).json()
   assert.ok(r.message, r.error)
   assert.equal(readFileSync(join(d, 'out'), 'utf8'), '[--own][--profile][My Work]')
   ok('a program starts with flags')
@@ -65,8 +71,8 @@ if (process.platform === 'linux') {
 
 cfg.pages[0].name = 'Renamed'
 cfg.pages[1].tiles = [
-  { id: 'bad', slot: 0, label: 'Bad', icon: 'x', color: '#ffffff', action: { type: 'command', command: 'exit 3' } },
-  { id: 'dup', slot: 0, label: 'Same slot', icon: 'x', color: '#ffffff', action: { type: 'nowplaying' } }
+  { id: 'bad', slot: 0, label: 'Bad', icon: 'x', color: '#ffffff', steps: [[{ type: 'command', command: 'exit 3' }]] },
+  { id: 'dup', slot: 0, label: 'Same slot', icon: 'x', color: '#ffffff', show: 'song', steps: [[]] }
 ]
 got.length = 0
 const saved = await (await call('PUT', '/api/config', cfg)).json()
@@ -79,6 +85,24 @@ ok('config saves and goes to the client')
 say('cp-press', { id: 'bad' })
 await until(() => got.find((m) => m.type === 'cp-toast' && m.payload.error), 'error message')
 ok('a failed button shows a message')
+
+// A button that shows one thing and does a different thing
+const clean = saved
+clean.pages[1].tiles = [{ id: 'multi', slot: 0, label: 'n=$(my:n) s=$(step) $(nothing)', icon: 'none', color: '#ffffff', show: 'result', command: 'echo hello', every: 1,
+  steps: [[{ type: 'setvar', name: 'n', mode: 'add', value: '2' }, { type: 'delay', ms: 10 }, { type: 'page', page: 'next' }], [{ type: 'setvar', name: 'n', mode: 'set', value: 'two' }]],
+  hold: [{ type: 'setvar', name: 'flag', mode: 'toggle' }],
+  rules: [{ name: 'my:n', op: 'above', value: '1', color: '#111111', fill: true }, { name: 'my:flag', op: 'is', value: 'YES', label: 'Flag', icon: 'star' }] }]
+await call('PUT', '/api/config', clean)
+const look = async () => (await (await call('GET', '/api/live')).json()).multi
+const lookIs = async (want, what) => { let v; for (let i = 0; i < 60; i++) { v = await look(); if (Object.entries(want).every(([k, x]) => v[k] === x)) return; await new Promise((r) => setTimeout(r, 50)) } assert.fail(`${what}: ${JSON.stringify(v)}`) }
+await lookIs({ label: 'n=– s=1 –', value: 'hello', color: '#ffffff', fill: false }, 'start')
+ok('a button shows a command output and live text')
+say('cp-press', { id: 'multi', from: 'screen1' })
+await lookIs({ label: 'n=2 s=2 –', color: '#111111', fill: true }, 'first press')
+assert.equal((await until(() => got.find((m) => m.type === 'cp-do'), 'page action')).payload.to, 'screen1')
+say('cp-press', { id: 'multi' }); await lookIs({ label: 'n=two s=1 –', fill: false }, 'second press')
+say('cp-press', { id: 'multi', hold: true }); await lookIs({ label: 'Flag', icon: 'star' }, 'hold')
+ok('steps, hold, variables, and rules')
 
 w.postMessage({ type: 'stop' })
 await new Promise((r) => setTimeout(r, 500))

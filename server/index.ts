@@ -9,7 +9,7 @@ async function start(): Promise<void> {
   if (core) return
   core = new Core({ send: (type, payload) => DeskThing.send({ type, payload } as any) })
   const action = (id: string, name: string, description: string): void =>
-    DeskThing.registerAction({ id, name, description, version: '1.1.0', enabled: true })
+    DeskThing.registerAction({ id, name, description, version: '2.2.0', enabled: true })
   action('cp-volume-up', 'Computer volume up', 'Turns up the volume of the computer')
   action('cp-volume-down', 'Computer volume down', 'Turns down the volume of the computer')
   action('cp-mute', 'Computer mute', 'Mutes the computer')
