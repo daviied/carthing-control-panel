@@ -195,7 +195,7 @@ async function main(): Promise<void> {
   car.start()
   updater.start()
   if (updated) notify(`Version ${app.getVersion()} is installed.`, openWindow)
-  // The installer starts the app with --updated.
+  // An update starts the app with --updated.
   if (process.argv.includes('--updated') ? reopen : !process.argv.includes('--hidden')) openWindow()
 }
 

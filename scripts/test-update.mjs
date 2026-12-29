@@ -50,4 +50,4 @@ try {
   ok(`the app starts again: ${again.version}`)
   run(win ? `taskkill /F /IM ${basename(app)}` : `pkill -f 'user-data-dir=${dir}'`)
   process.exit(0)
-} catch (e) { console.error(e); child.kill('SIGKILL'); process.exit(1) }
+} catch (e) { console.error(e); if (win) console.log(run('tasklist /FI "IMAGENAME eq carthing-control-panel.exe"')); child.kill('SIGKILL'); process.exit(1) }

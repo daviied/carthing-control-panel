@@ -147,7 +147,12 @@ export class Updater {
       this.set('installing')
       const { file } = this
       if (process.platform === 'win32') {
-        return this.o.quit(() => { spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref() })
+        // The app starts again after the installer, also if the installer fails. The paths are in variables, so cmd does not read their characters.
+        return this.o.quit(() => {
+          spawn('cmd.exe', ['/d', '/s', '/c', '"start "" /wait "%CP_SETUP%" /S --updated & start "" "%CP_APP%" --updated"'], {
+            detached: true, stdio: 'ignore', windowsVerbatimArguments: true, env: { ...process.env, CP_SETUP: file, CP_APP: process.execPath }
+          }).unref()
+        })
       }
       if (await this.asRoot(['/usr/bin/apt-get', 'install', '-y', '-o', 'DPkg::Lock::Timeout=120', file])) this.o.quit('relaunch')
       else this.set('ready', 'The update did not start, because there was no password.')
