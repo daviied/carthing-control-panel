@@ -270,7 +270,7 @@ function Session {
   if (-not $script:media) {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-    $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
     $script:media = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
   }
   $script:media.GetCurrentSession()
@@ -312,13 +312,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
           $ref = (MediaInfo $s).Thumbnail
           if ($ref) {
             $st = Await ($ref.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-            $n = [uint32]$st.Size
-            if ($n -gt 0 -and $n -lt 8MB) {
-              $rd = [Windows.Storage.Streams.DataReader]::new($st)
-              $null = Await ($rd.LoadAsync($n)) ([uint32])
-              $bytes = New-Object byte[] $n; $rd.ReadBytes($bytes)
-              $r = 'data:image/x;base64,' + [Convert]::ToBase64String($bytes)
-            }
+            # PowerShell cannot call the methods of this WinRT object, but .NET can read it as a stream.
+            $read = [System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IInputStream' } | Select-Object -First 1
+            $in = $read.Invoke($null, @($st))
+            $ms = New-Object System.IO.MemoryStream
+            try { if ($in.Length -lt 8MB) { $in.CopyTo($ms) } } finally { $in.Dispose() }
+            if ($ms.Length) { $r = 'data:image/x;base64,' + [Convert]::ToBase64String($ms.ToArray()) }
           }
         }
       }

@@ -26,23 +26,26 @@ await b.launch('shell:AppsFolder\\any.id', 'CP Flag Test', '--profile "My Work"'
 for (let i = 0; i < 50 && !existsSync(f('args.json')); i++) await sleep(200)
 assert.deepEqual(JSON.parse(readFileSync(f('args.json'), 'utf8')), ['--own', '--profile', 'My Work']); ok('a program starts with flags')
 
-// A small player with a title and a picture
-const wav = Buffer.alloc(44 + 8000 * 60, 128); wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16)
-wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40)
-writeFileSync(f('a.wav'), wav)
+// A player with a title, a picture, and a timeline. It plays no sound, because the test computer has no sound card.
 writeFileSync(f('player.ps1'), `
-$null=[Windows.Media.Playback.MediaPlayer,Windows.Media.Playback,ContentType=WindowsRuntime];$null=[Windows.Media.Core.MediaSource,Windows.Media.Core,ContentType=WindowsRuntime]
-$null=[Windows.Storage.Streams.RandomAccessStreamReference,Windows.Storage.Streams,ContentType=WindowsRuntime];$null=[Windows.Media.MediaPlaybackType,Windows.Media,ContentType=WindowsRuntime]
-$i=[Windows.Media.Playback.MediaPlaybackItem,Windows.Media.Playback,ContentType=WindowsRuntime]::new([Windows.Media.Core.MediaSource]::CreateFromUri([Uri]'${pathToFileURL(f('a.wav'))}'))
-$d=$i.GetDisplayProperties();$d.Type='Music';$d.MusicProperties.Title='Test Song';$d.MusicProperties.Artist='Test Artist'
-$d.Thumbnail=[Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromUri([Uri]'${pathToFileURL(join(process.cwd(), 'desktop/icon.png'))}');$i.ApplyDisplayProperties($d)
-$p=[Windows.Media.Playback.MediaPlayer]::new();$p.Source=$i;$p.Play();'playing';Start-Sleep 60`)
+$null=[Windows.Media.Playback.MediaPlayer,Windows.Media.Playback,ContentType=WindowsRuntime];$null=[Windows.Media.MediaPlaybackType,Windows.Media,ContentType=WindowsRuntime]
+$null=[Windows.Storage.Streams.RandomAccessStreamReference,Windows.Storage.Streams,ContentType=WindowsRuntime]
+$null=[Windows.Media.SystemMediaTransportControlsTimelineProperties,Windows.Media,ContentType=WindowsRuntime]
+Add-Type -AssemblyName System.Runtime.WindowsRuntime;$null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
+$m=[System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*1'}|select -First 1
+$file=$m.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null,@([Windows.Storage.StorageFile]::GetFileFromPathAsync('${join(process.cwd(), 'desktop', 'icon.png')}'))).Result
+$p=[Windows.Media.Playback.MediaPlayer]::new();$p.CommandManager.IsEnabled=$false;$c=$p.SystemMediaTransportControls
+$c.IsEnabled=$true;$c.IsPlayEnabled=$true;$c.IsPauseEnabled=$true
+$u=$c.DisplayUpdater;$u.Type='Music';$u.MusicProperties.Title='Test Song';$u.MusicProperties.Artist='Test Artist'
+$u.Thumbnail=[Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromFile($file);$u.Update()
+$t=[Windows.Media.SystemMediaTransportControlsTimelineProperties]::new();$t.EndTime=[TimeSpan]::FromSeconds(200);$t.MaxSeekTime=$t.EndTime;$t.Position=[TimeSpan]::FromSeconds(42);$c.UpdateTimelineProperties($t)
+$c.PlaybackStatus='Playing';'player status: '+$c.PlaybackStatus;Start-Sleep 60`)
 const player = spawn('powershell.exe', [...ps, f('player.ps1')], { stdio: ['ignore', 'inherit', 'inherit'] })
 let song = null, last = ''
 for (let i = 0; i < 25 && !(song?.artUrl); i++) { await sleep(1000); song = await b.nowPlaying().catch((e) => { last = e.message; return null }) }
 console.log('song:', song && { ...song, artUrl: song.artUrl.slice(0, 30) + ` (${song.artUrl.length})` }, last)
-if (song) await b.seek(30).then(() => sleep(1500)).then(() => b.nowPlaying()).then((s) => console.log('after seek:', s?.position), (e) => console.log('seek:', e.message))
 player.kill()
 assert.equal(last, '', 'the media session gives an error')
-if (process.env.REQUIRE_SONG) assert.equal(song?.title, 'Test Song')
+assert.equal(song?.title, 'Test Song'); assert.equal(song.duration, 200); assert.ok(song.position >= 42)
+assert.ok(song.artUrl.length > 1000, 'no picture'); ok('the media session gives the song and its picture')
 b.dispose(); process.exit(0)

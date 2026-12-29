@@ -32,7 +32,7 @@ export function windows(): Backend {
       const key = `${s.title}|${s.artist}|${s.album}`
       if (art.key !== key) art = { key, url: '', tries: 0 }
       // Some players give the picture a moment after the title.
-      if (!art.url && art.tries < 4) { art.tries++; art.url = (await music.call('art').catch(() => '')) || '' }
+      if (!art.url && art.tries < 4) { art.tries++; art.url = (await music.call('art').catch((e) => { console.warn('Album art:', e.message); return '' })) || '' }
       const n = (v: number): number | null => (v > 0 ? Math.round(v) : null)
       return { title: s.title, artist: s.artist, album: s.album, playing: s.playing, position: n(s.duration) ? Math.max(0, Math.round(s.position)) : null, duration: n(s.duration), artUrl: art.url }
     },
