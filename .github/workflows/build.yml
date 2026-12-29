@@ -8,23 +8,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run package:desktop
+      - run: npm run package:desktop; Move-Item dist-desktop/release/*-setup.exe v99-setup.exe
         env: { VERSION: 99.0.0 }
+      - run: npm run package:desktop
+        env: { VERSION: 98.0.0 }
       - shell: pwsh
-        timeout-minutes: 4
+        timeout-minutes: 5
         run: |
-          $setup=(Get-Item dist-desktop/release/*-setup.exe).FullName
-          Start-Process $setup -ArgumentList '/S' -Wait
+          Start-Process (Get-Item dist-desktop/release/*-setup.exe).FullName -ArgumentList '/S' -Wait
           $exe="$env:LOCALAPPDATA\Programs\carthing-control-panel\carthing-control-panel.exe"
-          function Show($n){ Start-Sleep 7; "ZZ $n procs: $((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count)"; try{ "ZZ http " + (Invoke-WebRequest http://localhost:8899 -TimeoutSec 3).StatusCode }catch{ "ZZ http no" } ; Get-Content out.txt,err.txt -ErrorAction SilentlyContinue | % { "ZZ   $_" }; Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
-          $env:ELECTRON_ENABLE_LOGGING='1'
-          $cfg="$env:APPDATA\Car Thing Control Panel"; New-Item -ItemType Directory -Force $cfg | Out-Null
-          foreach($v in '99.0.0','1.0.0'){
-            "{`"version`":`"$v`",`"firstRun`":false}" | Set-Content -NoNewline "$cfg\settings.json"
-            $p=Start-Process $exe -ArgumentList '--updated' -RedirectStandardOutput "o$v.txt" -RedirectStandardError "e$v.txt" -PassThru; $null=$p.Handle
-            Start-Sleep 8; "ZZ old version $v : running=$(-not $p.HasExited) code=$($p.ExitCode)"
-            Get-Content "o$v.txt","e$v.txt" -ErrorAction SilentlyContinue | % { "ZZ   $_" }
-            Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2
-          }
-          Get-WinEvent -FilterHashtable @{LogName='Application';Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | % { "ZZ ev $($_.Message -replace '\s+',' ')" }
+          $env:CP_LOG="$pwd\chain.log"
+          node scripts/test-update.mjs $exe v99-setup.exe "powershell -NoProfile -Command (Get-Item '$exe').VersionInfo.ProductVersion"
+          Get-Content chain.log | % { "ZZ $_" }
           exit 0

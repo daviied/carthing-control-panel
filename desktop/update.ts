@@ -149,7 +149,7 @@ export class Updater {
       if (process.platform === 'win32') {
         // The app starts again after the installer, also if the installer fails. The paths are in variables, so cmd does not read their characters.
         return this.o.quit(() => {
-          spawn('cmd.exe', ['/d', '/s', '/c', '"start "" /wait "%CP_SETUP%" /S --updated & start "" "%CP_APP%" --updated"'], {
+          spawn('cmd.exe', ['/d', '/s', '/c', '"echo begin>>%CP_LOG% & start "" /wait "%CP_SETUP%" /S --updated & call echo setup %^ERRORLEVEL%>>%CP_LOG% & dir "%CP_APP%">>%CP_LOG% 2>&1 & start "" /b /wait "%CP_APP%" --updated --enable-logging >>%CP_LOG% 2>&1 & call echo app %^ERRORLEVEL% %^TIME%>>%CP_LOG% & set>>%CP_LOG%"'], {
             detached: true, stdio: 'ignore', windowsVerbatimArguments: true, env: { ...process.env, CP_SETUP: file, CP_APP: normalize(process.execPath) }
           }).unref()
         })
