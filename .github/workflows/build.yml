@@ -17,13 +17,19 @@ jobs:
           Start-Process $setup -ArgumentList '/S' -Wait
           $exe="$env:LOCALAPPDATA\Programs\carthing-control-panel\carthing-control-panel.exe"
           function Show($n){ Start-Sleep 7; "ZZ $n procs: $((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count)"; try{ "ZZ http " + (Invoke-WebRequest http://localhost:8899 -TimeoutSec 3).StatusCode }catch{ "ZZ http no" } ; Get-Content out.txt,err.txt -ErrorAction SilentlyContinue | % { "ZZ   $_" }; Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
-          Start-Process $exe -ArgumentList '--hidden --no-sandbox' -RedirectStandardOutput out.txt -RedirectStandardError err.txt; Show 'hidden+nosandbox'
-          Start-Process $exe -ArgumentList '--hidden' -RedirectStandardOutput out.txt -RedirectStandardError err.txt; Show 'hidden'
-          Start-Process $exe -ArgumentList '--updated' -RedirectStandardOutput out.txt -RedirectStandardError err.txt; Show 'updated'
-          Remove-Item out.txt,err.txt
           @'
           const {spawn}=require('child_process');
-          spawn('cmd.exe',['/d','/s','/c','"start "" /wait "%CP_SETUP%" /S --updated & start "" "%CP_APP%" --updated"'],{detached:true,stdio:'ignore',windowsVerbatimArguments:true,env:{...process.env,CP_SETUP:process.argv[2],CP_APP:process.argv[3]}}).unref()
+          const line=process.argv[4]
+          const c=spawn('cmd.exe',['/d','/s','/c',line],{detached:true,stdio:'ignore',windowsVerbatimArguments:true,env:{...process.env,CP_SETUP:process.argv[2],CP_APP:process.argv[3]}}); c.on('error',e=>console.log('ZZ',e.message)); c.on('exit',x=>console.log('ZZ cmd exit',x)); setTimeout(()=>process.exit(),+process.argv[5])
           '@ | Set-Content t.cjs
-          node t.cjs $setup $exe; Start-Sleep 30; Show 'cmd chain'
-          "ZZ exe exists: $(Test-Path $exe)"
+          function Procs { Get-CimInstance Win32_Process | ? { $_.Name -match 'setup|carthing|cmd.exe' } | % { "ZZ     $($_.Name) $($_.CommandLine)" } }
+          'start "" /wait "%CP_SETUP%" /S --updated & echo %ERRORLEVEL% %TIME%>%CP_LOG% & start "" "%CP_APP%" --updated & echo %ERRORLEVEL% %TIME%>>%CP_LOG%' | Set-Content -NoNewline l1.txt
+          $env:CP_LOG="$pwd\log1.txt"
+          node t.cjs $setup $exe ('"'+(Get-Content l1.txt)+'"') 100
+          foreach($i in 1..6){ Start-Sleep 8; "ZZ t=$($i*8) app=$((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count) exe=$(Test-Path $exe)"; Procs }
+          Get-Content log1.txt -ErrorAction SilentlyContinue | % { "ZZ log $_" }
+          Stop-Process -Name carthing-control-panel -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+          $env:CP_LOG="$pwd\log2.txt"
+          node t.cjs $setup $exe '"start "" "%CP_APP%" --updated & echo %ERRORLEVEL%>%CP_LOG%"' 5000
+          "ZZ only start: app=$((Get-Process carthing-control-panel -ErrorAction SilentlyContinue).Count)"; Get-Content log2.txt -ErrorAction SilentlyContinue | % { "ZZ log $_" }
+          exit 0
