@@ -1,0 +1,39 @@
+name: Build
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Set the repository address in the manifest
+        run: |
+          node -e "const f='deskthing/manifest.json',fs=require('fs'),m=JSON.parse(fs.readFileSync(f));m.repository=m.homepage='https://github.com/'+process.env.GITHUB_REPOSITORY;fs.writeFileSync(f,JSON.stringify(m,null,2))"
+      - run: npm run build
+      - name: Publish the zip file
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tag="v$(node -p "require('./deskthing/manifest.json').version")"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Install the zip file in DeskThing."
+          gh release upload "$tag" dist/*.zip dist/latest.json --clobber

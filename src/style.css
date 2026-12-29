@@ -1,0 +1,55 @@
+/* The Car Thing browser is Chrome 69: no flex gap, inset, or aspect-ratio. */
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body, #root { width: 100%; height: 100%; overflow: hidden; }
+body { background: #0c0e11; color: #e8eaed; font-family: system-ui, -apple-system, Roboto, 'Segoe UI', Arial, sans-serif; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; background: none; border: 0; outline: 0; }
+svg { display: block; width: 100%; height: 100%; }
+
+#app { display: grid; grid-template-columns: 1fr 76px; grid-template-rows: 52px 1fr; width: 100%; height: 100%; }
+
+/* Tabs line up with the four preset buttons on the top edge. */
+#tabs { grid-column: 1 / 3; display: flex; }
+#tabs button { flex: 1; position: relative; font-size: 19px; font-weight: 600; color: #8b929c; }
+#tabs button.on { color: #fff; }
+#tabs button.on::after { content: ''; position: absolute; top: 0; left: 26%; right: 26%; height: 4px; border-radius: 0 0 4px 4px; background: #ffb02e; }
+#tabs .gear { flex: 0 0 76px; }
+#tabs .gear svg { width: 26px; height: 26px; margin: auto; }
+
+#grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); grid-gap: 8px; padding: 2px 4px 10px 10px; min-width: 0; min-height: 0; }
+.tile { --c: #e8eaed; position: relative; min-width: 0; min-height: 0; border-radius: 12px; background: #191d23; overflow: hidden; text-align: left; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; }
+.tile:active, .tile.hit { background: #2a3038; }
+.tile .icon { width: 38px; height: 38px; color: var(--c); }
+.tile .label { font-size: 18px; font-weight: 600; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+.tile .value { font-size: 34px; font-weight: 700; line-height: 38px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile .value.small { font-size: 20px; line-height: 24px; }
+.tile .top { display: flex; justify-content: space-between; align-items: flex-start; }
+.tile .top .icon { flex: none; }
+.tile .bar { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--c); transform-origin: left; transform: scaleX(0); }
+.tile.active { background: var(--c); color: #0c0e11; }
+.tile.active .icon { color: #0c0e11; }
+.tile.target { box-shadow: inset 0 0 0 3px var(--c); }
+.tile.off { opacity: .45; }
+.tile.ask { background: #ff6b5e; color: #0c0e11; }
+.tile.ask .icon { color: #0c0e11; }
+.tile .art { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: .35; }
+.tile .art + * , .tile .label { position: relative; }
+
+/* Level rail next to the dial */
+#rail { display: flex; flex-direction: column; align-items: center; padding: 2px 10px 10px 4px; }
+#rail .track { position: relative; flex: 1; width: 100%; border-radius: 12px; background: #191d23; overflow: hidden; }
+#rail .fill { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; background: #ffb02e; transform-origin: bottom; transform: scaleY(0); }
+#rail.muted .fill { background: #4a515b; }
+#rail .num { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.75); }
+#rail .ico { position: absolute; top: 14px; left: 18px; width: 26px; height: 26px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.75)); }
+
+#hud, #toast { position: fixed; left: 50%; transform: translateX(-50%); background: #2a3038; border-radius: 14px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 5; max-width: 640px; }
+#hud { top: 160px; padding: 18px 34px; text-align: center; min-width: 280px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+#hud b { display: block; font-size: 72px; line-height: 1; font-variant-numeric: tabular-nums; }
+#hud span { font-size: 20px; color: #b9bfc8; }
+#toast { bottom: 22px; padding: 14px 22px; font-size: 19px; font-weight: 600; }
+#toast.error { background: #ff6b5e; color: #0c0e11; }
+.show { opacity: 1 !important; }
+
+.empty { grid-column: 1 / 5; grid-row: 1 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 22px; line-height: 1.4; color: #b9bfc8; padding: 0 60px; }
+.empty button { margin-top: 22px; padding: 14px 24px; border-radius: 12px; background: #ffb02e; color: #0c0e11; font-weight: 700; }
+.tile.song .label { white-space: normal; max-height: 42px; }

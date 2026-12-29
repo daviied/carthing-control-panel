@@ -1,0 +1,15 @@
+{
+  "id": "controlpanel",
+  "isWebApp": true,
+  "requires": [],
+  "label": "Control Panel",
+  "version": "1.0.0",
+  "description": "Buttons, volume, and system monitor for your computer",
+  "author": "",
+  "platforms": ["windows", "mac", "linux"],
+  "homepage": "",
+  "repository": "",
+  "tags": [],
+  "requiredVersions": { "server": ">=0.11.0", "client": ">=0.11.0" },
+  "updateUrl": ""
+}

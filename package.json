@@ -1,0 +1,26 @@
+{
+  "name": "controlpanel",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "icons": "node scripts/icons.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "build": "deskthing package"
+  },
+  "dependencies": {
+    "@deskthing/client": "0.11.2",
+    "@deskthing/server": "0.11.6",
+    "@deskthing/types": "0.11.18"
+  },
+  "devDependencies": {
+    "@deskthing/cli": "0.11.15",
+    "@types/node": "^22.10.7",
+    "esbuild": "^0.25.0",
+    "lucide-static": "^1.0.0",
+    "typescript": "^5.5.3",
+    "vite": "^6.0.0"
+  }
+}

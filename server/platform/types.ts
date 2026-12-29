@@ -1,0 +1,24 @@
+import { AudioState, MediaCmd, SysState, Target } from '../../shared/types'
+
+export interface Backend {
+  audio(): Promise<AudioState>
+  setVolume(target: Target, volume: number): Promise<void>
+  setMute(target: Target, muted: boolean): Promise<void>
+  setOutput(id: string): Promise<void>
+  media(cmd: MediaCmd): Promise<void>
+  hotkey(combo: string): Promise<void>
+  text(text: string): Promise<void>
+  open(target: string): Promise<void>
+  command(command: string): Promise<void>
+  lock(): Promise<void>
+  sleep(): Promise<void>
+  screenshot(): Promise<void>
+  gpu(): Promise<number | null>
+  temp(): Promise<number | null>
+  /** Total bytes received and sent since boot */
+  net(): Promise<{ rx: number; tx: number } | null>
+  ram(): Promise<SysState['ram']>
+  /** Missing tools that the user can install. Shown in the editor. */
+  notes(): Promise<string[]>
+  dispose(): void
+}

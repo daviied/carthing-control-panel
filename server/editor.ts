@@ -1,0 +1,75 @@
+import { createServer, IncomingMessage, Server } from 'node:http'
+import { AddressInfo } from 'node:net'
+import { COLORS, MAX_PAGES, SLOTS } from '../shared/types'
+import { ICONS } from '../shared/icons'
+import { KEYS } from '../shared/keys'
+import { cleanAction, defaultConfig } from '../shared/config'
+import { Panel } from './panel'
+import { Store } from './store'
+import html from './editor/index.html'
+import icon from '../deskthing/icons/controlpanel.svg'
+
+const MANIFEST = JSON.stringify({
+  name: 'Car Thing Control Panel', short_name: 'Control Panel', start_url: '/', display: 'standalone',
+  background_color: '#0c0e11', theme_color: '#0c0e11',
+  icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }]
+})
+const ICON = icon.replace('viewBox="0 0 24 24"', 'viewBox="-6 -6 36 36" width="512" height="512"').replace('currentColor', '#ffb02e')
+  .replace('<rect', '<rect x="-6" y="-6" width="36" height="36" fill="#0c0e11" stroke="none"/><rect')
+
+const body = (req: IncomingMessage): Promise<any> => new Promise((resolve, reject) => {
+  let s = ''
+  req.setEncoding('utf8')
+  req.on('data', (d) => { s += d; if (s.length > 2e6) { reject(new Error('Too large')); req.destroy() } })
+  req.on('end', () => { try { resolve(JSON.parse(s)) } catch { reject(new Error('Bad JSON')) } })
+})
+
+/**
+ * The editor can run commands on this computer. Thus:
+ * - it listens on 127.0.0.1 only
+ * - it checks the Host header, to stop DNS rebinding
+ * - API calls need a custom header, which other web pages cannot send
+ */
+export async function startEditor(store: Store, panel: Panel, onChange: () => void, port = 8899): Promise<{ server: Server; url: string }> {
+  const server = createServer(async (req, res) => {
+    const send = (code: number, type: string, data: string): void => {
+      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' })
+      res.end(data)
+    }
+    const json = (code: number, data: unknown): void => send(code, 'application/json', JSON.stringify(data))
+    try {
+      const p = (server.address() as AddressInfo).port
+      if (![`127.0.0.1:${p}`, `localhost:${p}`].includes(req.headers.host || '')) return json(403, { error: 'Wrong host' })
+      const route = `${req.method} ${(req.url || '/').split('?')[0]}`
+      if (route === 'GET /') return send(200, 'text/html; charset=utf-8', html)
+      if (route === 'GET /icon.svg') return send(200, 'image/svg+xml', ICON)
+      if (route === 'GET /manifest.webmanifest') return send(200, 'application/manifest+json', MANIFEST)
+      if (req.headers['x-control-panel'] !== '1') return json(403, { error: 'Missing header' })
+      if (route === 'GET /api/state') {
+        const [audio, notes] = await Promise.all([
+          panel.backend.audio().catch(() => panel.state.audio), panel.backend.notes().catch(() => [])
+        ])
+        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS) })
+      }
+      if (route === 'PUT /api/config') { const c = store.save(await body(req)); onChange(); return json(200, c) }
+      if (route === 'POST /api/reset') { const c = store.save(defaultConfig()); onChange(); return json(200, c) }
+      if (route === 'POST /api/test') {
+        const a = cleanAction(await body(req))
+        if (!a) return json(400, { error: 'This action is not valid' })
+        return json(200, { message: (await panel.runAction(a)) || 'Done' })
+      }
+      json(404, { error: 'Not found' })
+    } catch (e) { json(400, { error: (e as Error).message }) }
+  })
+  for (let p = port; ; p++) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(p, '127.0.0.1', () => { server.off('error', reject); resolve() })
+      })
+      return { server, url: `http://localhost:${(server.address() as AddressInfo).port}` }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE' || p >= port + 10) throw e
+    }
+  }
+}

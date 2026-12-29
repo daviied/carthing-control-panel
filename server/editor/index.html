@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control Panel editor</title>
+<link rel="icon" href="/icon.svg"><link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0c0e11">
+<style>
+:root { color-scheme: dark; --bg:#0c0e11; --tile:#191d23; --line:#2d333c; --dim:#9aa1ab; --hot:#ffb02e; --bad:#ff6b5e; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: #e8eaed; font: 15px/1.45 system-ui, 'Segoe UI', sans-serif; min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: var(--tile); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+button:hover { border-color: #59616d; }
+button.main { background: var(--hot); border-color: var(--hot); color: #0c0e11; font-weight: 650; }
+button.bad { color: var(--bad); }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+svg { display: block; width: 100%; height: 100%; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 20px; }
+header h1 { font-size: 18px; margin-right: auto; }
+#status { color: var(--dim); min-width: 70px; text-align: right; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; padding: 6px 20px 40px; max-width: 1280px; margin: auto; align-items: start; }
+#notes { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
+#notes p { background: #2b2414; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
+/* Same shape as the Car Thing screen */
+#device { background: #000; border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+#tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+#tabs button { background: none; border-color: transparent; border-top: 3px solid transparent; border-radius: 0 0 8px 8px; color: var(--dim); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabs button.on { color: #fff; border-top-color: var(--hot); background: var(--tile); }
+#grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 8px; }
+.slot { aspect-ratio: 1.42; min-width: 0; border-radius: 10px; padding: clamp(6px, 1vw, 12px); text-align: left; display: flex; flex-direction: column; justify-content: space-between; background: var(--tile); border: 2px solid transparent; }
+.slot i { width: clamp(18px, 3vw, 34px); height: clamp(18px, 3vw, 34px); display: block; }
+.slot span { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: clamp(11px, 1.3vw, 16px); }
+.slot.none { background: none; border: 2px dashed var(--line); align-items: center; justify-content: center; color: var(--dim); }
+.slot.none i { width: 20px; height: 20px; }
+.slot.on { border-color: var(--hot); }
+.slot.over { border: 2px solid #fff; }
+#pagebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+#pagebar input { width: 150px; }
+.hint { color: var(--dim); font-size: 13.5px; margin-top: 12px; }
+#side { background: var(--tile); border-radius: 14px; padding: 16px; }
+#side h2 { font-size: 16px; margin-bottom: 4px; }
+label.f { display: block; margin-top: 13px; font-weight: 600; }
+label.f small, .sub { display: block; font-weight: 400; color: var(--dim); font-size: 13px; }
+input:not([type=checkbox]):not([type=color]), select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 5px; }
+textarea { resize: vertical; min-height: 64px; font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.colors { display: flex; gap: 8px; margin-top: 7px; }
+.colors button { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 3px solid var(--tile); }
+.colors button.on { box-shadow: 0 0 0 2px #fff; }
+.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; max-height: 172px; overflow: auto; margin-top: 7px; }
+.icons button { padding: 7px; background: none; border-color: transparent; height: 38px; }
+.icons button.on { background: var(--hot); color: #0c0e11; }
+.step { background: var(--bg); border-radius: 10px; padding: 10px; margin-top: 8px; }
+.step .row { margin-top: 0; flex-wrap: nowrap; }
+.step .row select { margin: 0; }
+.step .row button { padding: 6px 9px; }
+#msg { margin-top: 10px; min-height: 22px; overflow-wrap: anywhere; } #msg.bad { color: var(--bad); }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 6px 12px 40px; } header { padding: 12px; } #device { padding: 8px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Control Panel</h1>
+  <span id="status" role="status"></span>
+  <button id="undo" disabled>Undo</button>
+  <button id="export">Export</button>
+  <button id="import">Import</button>
+  <button id="reset" class="bad">Reset</button>
+  <input type="file" id="file" accept=".json" hidden>
+</header>
+<div id="notes"></div>
+<main>
+  <section>
+    <div id="device"><div id="tabs"></div><div id="grid"></div></div>
+    <div id="pagebar"></div>
+    <p class="hint">Click an empty space to add a button. Drag a button to move it. Changes save immediately.</p>
+    <p class="hint">Car Thing: the four top buttons select a page. The dial changes the volume. Press the dial to mute. Tap a volume button to move the dial to it.</p>
+  </section>
+  <aside id="side"></aside>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id)
+const api = async (method, path, body) => {
+  let r
+  try { r = await fetch('/api/' + path, { method, headers: { 'x-control-panel': '1' }, body: body === undefined ? undefined : JSON.stringify(body) }) }
+  catch { throw new Error('No connection. Make sure that DeskThing runs.') }
+  const d = await r.json()
+  if (!r.ok) throw new Error(d.error)
+  return d
+}
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'style') Object.assign(e.style, v)
+    else if (k in e) e[k] = v
+    else e.setAttribute(k, v)
+  }
+  e.append(...kids.flat().filter((k) => k !== null && k !== undefined))
+  return e
+}
+const uid = () => Math.random().toString(36).slice(2, 10)
+
+let S, cfg, page = 0, sel = null, undo = [], timer, last
+const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.icons[n] || S.icons.square}</svg>`
+const icon = (n, color) => { const i = h('i', { style: { color: color || '' } }); i.innerHTML = svg(n); return i }
+
+const TYPES = {
+  open: ['Open an app, site, or file', { target: '' }, 'app-window', 'Open'],
+  hotkey: ['Keyboard shortcut', { keys: '' }, 'keyboard', 'Shortcut'],
+  macro: ['Macro (many steps)', { steps: [] }, 'zap', 'Macro'],
+  text: ['Type text', { text: '' }, 'type', 'Type text'],
+  command: ['Run a command', { command: '' }, 'terminal', 'Command'],
+  media: ['Media control', { cmd: 'playpause' }, 'play', 'Play / pause'],
+  volume: ['Volume (for the dial)', { target: 'master' }, 'volume-2', 'Volume'],
+  mute: ['Mute', { target: 'master' }, 'volume-x', 'Mute'],
+  output: ['Audio output', { device: 'next' }, 'headphones', 'Next output'],
+  system: ['Lock, sleep, screenshot', { cmd: 'lock' }, 'lock', 'Lock'],
+  monitor: ['System monitor', { metric: 'cpu' }, 'cpu', 'CPU'],
+  nowplaying: ['Now playing', {}, 'music', 'Now playing'],
+  delay: ['Wait', { ms: 500 }]
+}
+const STEPS = ['hotkey', 'text', 'open', 'command', 'media', 'delay']
+const CHOICES = {
+  media: ['cmd', 'Control', { playpause: ['Play / pause', 'play'], next: ['Next', 'skip-forward'], prev: ['Previous', 'skip-back'], stop: ['Stop', 'square'] }],
+  system: ['cmd', 'Function', { lock: ['Lock', 'lock'], sleep: ['Sleep', 'moon'], screenshot: ['Screenshot', 'camera'] }],
+  monitor: ['metric', 'Reading', { cpu: ['CPU', 'cpu'], ram: ['Memory', 'memory-stick'], gpu: ['GPU', 'gpu'], temp: ['CPU temp', 'thermometer'], net: ['Network', 'network'], clock: ['Clock', 'clock'] }]
+}
+
+// ---- save and undo
+const snapshot = () => { if (last !== undefined) { undo.push(last); undo = undo.slice(-50) } last = JSON.stringify(cfg) }
+function changed(redraw = true) {
+  $('status').textContent = 'Saving…'
+  if (redraw) drawPanel()
+  clearTimeout(timer)
+  timer = setTimeout(save, 400)
+}
+async function save() {
+  clearTimeout(timer); timer = null
+  if (JSON.stringify(cfg) !== last) snapshot()
+  $('undo').disabled = !undo.length
+  try { await api('PUT', 'config', cfg); $('status').textContent = 'Saved' } catch (e) { $('status').textContent = e.message }
+}
+$('undo').onclick = async () => {
+  if (timer) await save()
+  if (!undo.length) return
+  last = undo.pop(); cfg = JSON.parse(last); draw(); save()
+}
+function replace(c) { cfg = c; page = 0; sel = null; draw(); changed(false) }
+addEventListener('beforeunload', (e) => { if (timer) { save(); e.preventDefault() } })
+
+$('export').onclick = () => {
+  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' })), download: 'control-panel.json' })
+  a.click(); URL.revokeObjectURL(a.href)
+}
+$('import').onclick = () => $('file').click()
+$('file').onchange = async () => {
+  const f = $('file').files[0]; $('file').value = ''
+  if (!f) return
+  try {
+    const raw = JSON.parse(await f.text())
+    if (!Array.isArray(raw.pages)) throw 0
+    if (timer) await save()
+    replace(await api('PUT', 'config', raw))
+  } catch (e) { $('status').textContent = e.message || 'This file is not a Control Panel config' }
+}
+$('reset').onclick = async () => {
+  if (!confirm('Replace all pages with the default pages? You can undo this.')) return
+  if (timer) await save()
+  try { replace(await api('POST', 'reset')) } catch (e) { $('status').textContent = e.message }
+}
+
+// ---- panel preview
+const cur = () => cfg.pages[page]
+const tile = () => cur().tiles.find((t) => t.id === sel)
+const draw = () => { page = Math.min(page, cfg.pages.length - 1); $('undo').disabled = !undo.length; drawPanel(); drawPagebar(); drawSide() }
+
+function drawPanel() {
+  $('tabs').replaceChildren(...cfg.pages.map((p, i) => h('button', { className: i === page ? 'on' : '', onclick: () => { page = i; sel = null; draw() } }, p.name)),
+    ...(cfg.pages.length < S.maxPages ? [h('button', { onclick: addPage }, '+ Page')] : []))
+  const g = $('grid')
+  if (cur().kind === 'mixer') {
+    g.replaceChildren(h('p', { className: 'hint', style: { gridColumn: '1 / 5', padding: '60px 20px', textAlign: 'center' } }, 'A mixer page shows the main volume, the microphone, and each app that plays audio. It fills itself.'))
+    return
+  }
+  g.replaceChildren(...Array.from({ length: S.slots }, (_, slot) => {
+    const t = cur().tiles.find((x) => x.slot === slot)
+    const b = t
+      ? h('button', { className: 'slot' + (t.id === sel ? ' on' : ''), draggable: true, onclick: () => { sel = t.id; draw() } }, icon(t.icon, t.color), h('span', {}, t.label))
+      : h('button', { className: 'slot none', 'aria-label': 'Add a button', onclick: () => add(slot) }, icon('plus'))
+    if (t) b.ondragstart = (e) => { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move' }
+    b.ondragover = (e) => { e.preventDefault(); b.classList.add('over') }
+    b.ondragleave = () => b.classList.remove('over')
+    b.ondrop = (e) => {
+      e.preventDefault()
+      const from = cur().tiles.find((x) => x.id === e.dataTransfer.getData('text/plain'))
+      if (!from) return drawPanel()
+      if (t) t.slot = from.slot
+      from.slot = slot
+      changed()
+    }
+    return b
+  }))
+}
+function add(slot) {
+  const [, d, ic, label] = TYPES.open
+  const t = { id: uid(), slot, label, icon: ic, color: S.colors[0], action: { type: 'open', ...d } }
+  cur().tiles.push(t); sel = t.id; draw(); changed(false)
+}
+function addPage() {
+  cfg.pages.push({ id: uid(), name: 'Page ' + (cfg.pages.length + 1), kind: 'grid', tiles: [] })
+  page = cfg.pages.length - 1; sel = null; draw(); changed(false)
+}
+function drawPagebar() {
+  const p = cur()
+  const move = (d) => { const [x] = cfg.pages.splice(page, 1); page += d; cfg.pages.splice(page, 0, x); draw(); changed(false) }
+  $('pagebar').replaceChildren(
+    h('input', { value: p.name, maxLength: 20, 'aria-label': 'Page name', oninput: (e) => { p.name = e.target.value; changed() } }),
+    h('select', { style: { width: '150px' }, 'aria-label': 'Page type', onchange: (e) => { p.kind = e.target.value; sel = null; draw(); changed(false) } },
+      h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page')),
+    h('button', { disabled: page === 0, onclick: () => move(-1), 'aria-label': 'Move page left' }, '←'),
+    h('button', { disabled: page === cfg.pages.length - 1, onclick: () => move(1), 'aria-label': 'Move page right' }, '→'),
+    h('button', { className: 'bad', disabled: cfg.pages.length === 1, onclick: () => { cfg.pages.splice(page, 1); page = Math.max(0, page - 1); sel = null; draw(); changed(false) } }, 'Delete page'),
+    h('label', { style: { marginLeft: 'auto' } }, 'Dial step ', h('select', { style: { width: '75px' }, onchange: (e) => { cfg.dialStep = +e.target.value; changed(false) } },
+      [1, 2, 3, 4, 5, 10].map((n) => h('option', { value: n, selected: cfg.dialStep === n }, n + '%')))))
+}
+
+// ---- button settings
+const field = (label, input, small) => h('label', { className: 'f' }, label, small ? h('small', {}, small) : null, input)
+const select = (value, options, onchange) => {
+  if (value && !options.some(([v]) => v === value)) options = [...options, [value, value.replace(/^app:/, '') + ' (not active now)']]
+  return h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)))
+}
+const MODKEYS = { Control: 'ctrl', Alt: 'alt', Shift: 'shift', Meta: 'meta' }
+function comboOf(e) {
+  const names = { Escape: 'esc', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`', Comma: ',', Period: '.', Slash: '/' }
+  const key = names[e.code] || e.code.replace(/^(Key|Digit)/, '').toLowerCase()
+  const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'meta'].filter(Boolean)
+  if (MODKEYS[e.key]) return { text: mods.join('+') + '+', done: false }
+  return S.keys.includes(key) ? { text: [...mods, key].join('+'), done: true } : null
+}
+function hotkeyInput(a, redraw) {
+  const input = h('input', { value: a.keys, placeholder: 'ctrl+shift+m', spellcheck: false, oninput: (e) => { a.keys = e.target.value; changed(false) } })
+  const rec = h('button', { type: 'button' }, 'Record')
+  rec.onclick = () => {
+    rec.textContent = 'Press the keys…'
+    const down = (e) => {
+      e.preventDefault(); e.stopPropagation()
+      const c = comboOf(e)
+      if (!c) return
+      input.value = c.text
+      if (c.done) { a.keys = c.text; stop(); changed(false) }
+    }
+    const stop = () => { removeEventListener('keydown', down, true); rec.textContent = 'Record'; input.value = a.keys }
+    addEventListener('keydown', down, true)
+    rec.onblur = stop
+    rec.focus()
+  }
+  return h('div', { className: 'row', style: { marginTop: '5px', flexWrap: 'nowrap' } }, input, rec)
+}
+function actionFields(a, onpick = () => {}) {
+  const text = (k, tag, props) => h(tag, { value: a[k], spellcheck: false, ...props, oninput: (e) => { a[k] = e.target.value; changed(false) } })
+  if (CHOICES[a.type]) {
+    const [k, label, opts] = CHOICES[a.type]
+    return [field(label, select(a[k], Object.entries(opts).map(([v, [l]]) => [v, l]), (v) => { a[k] = v; onpick(...opts[v]); changed() }))]
+  }
+  const apps = S.audio.apps.map((x) => ['app:' + x.name, x.name])
+  switch (a.type) {
+    case 'open': return [field('Target', text('target', 'input', { placeholder: { win32: 'https://… or C:\\Program Files\\App\\app.exe', darwin: 'https://… or Safari or ~/Documents' }[S.platform] || 'https://… or firefox or /home/me/Documents' }), 'A web address, app, file, or folder')]
+    case 'hotkey': return [field('Shortcut', hotkeyInput(a), 'Use "mod" for Ctrl on Windows and Linux, and Cmd on macOS')]
+    case 'text': return [field('Text', text('text', 'textarea'), 'Do not store passwords here. The config file is plain text.')]
+    case 'command': return [field('Command', text('command', 'textarea'), S.platform === 'win32' ? 'Runs in cmd.exe with your user rights' : 'Runs in /bin/sh with your user rights')]
+    case 'delay': return [field('Milliseconds', h('input', { type: 'number', min: 0, max: 30000, step: 50, value: a.ms, oninput: (e) => { a.ms = +e.target.value; changed(false) } }))]
+    case 'volume': case 'mute': return [field('Target', select(a.target, [['master', 'Main volume'], ['mic', 'Microphone'], ...apps], (v) => { a.target = v; onpick(v.startsWith('app:') ? v.slice(4) : null, null); changed() }),
+      S.platform === 'darwin' ? 'macOS does not support volume for each app' : 'To see an app here, play audio in it and load this page again')]
+    case 'output': return [field('Device', select(a.device, [['next', 'Next device'], ...S.audio.outputs.map((o) => [o.id, o.name])], (v) => { a.device = v; onpick(S.audio.outputs.find((o) => o.id === v)?.name || 'Next output', null); changed() }))]
+    case 'macro': return [h('div', { className: 'f', style: { marginTop: '13px', fontWeight: 600 } }, 'Steps'), ...a.steps.map((s, i) => h('div', { className: 'step' },
+        h('div', { className: 'row' }, select(s.type, STEPS.map((k) => [k, TYPES[k][0]]), (v) => { a.steps[i] = { type: v, ...TYPES[v][1] }; drawSide(); changed(false) }),
+          h('button', { disabled: i === 0, 'aria-label': 'Move step up', onclick: () => { a.steps.splice(i - 1, 0, a.steps.splice(i, 1)[0]); drawSide(); changed(false) } }, '↑'),
+          h('button', { className: 'bad', 'aria-label': 'Delete step', onclick: () => { a.steps.splice(i, 1); drawSide(); changed(false) } }, '✕')),
+        actionFields(s))),
+      h('div', { className: 'row' }, h('button', { onclick: () => { a.steps.push({ type: 'hotkey', keys: '' }); drawSide(); changed(false) } }, '+ Add step'))]
+    default: return []
+  }
+}
+function drawSide() {
+  const t = tile(), side = $('side')
+  if (!t) { side.replaceChildren(h('h2', {}, 'No button selected'), h('p', { className: 'sub' }, cur().kind === 'mixer' ? 'A mixer page has no button settings.' : 'Select a button, or click an empty space.')); return }
+  const labelInput = h('input', { value: t.label, maxLength: 60, oninput: (e) => { t.label = e.target.value; changed() } })
+  // A new function also sets the name and the icon, unless the user changed the name.
+  const auto = (label, ic, force) => {
+    const known = [...Object.values(TYPES).map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), '']
+    if (!known.includes(t.label)) return
+    if (label) t.label = labelInput.value = label
+    if (ic) { t.icon = ic; if (!force) drawIcons() }
+  }
+  const icons = h('div', { className: 'icons' })
+  const drawIcons = (q = '') => icons.replaceChildren(...Object.keys(S.icons).filter((n) => n.includes(q)).map((n) => {
+    const b = h('button', { title: n, 'aria-label': n, className: n === t.icon ? 'on' : '', onclick: () => { t.icon = n; drawIcons(q); changed() } }); b.innerHTML = svg(n); return b
+  }))
+  drawIcons()
+  const msg = h('p', { id: 'msg', role: 'status' })
+  const noTest = ['volume', 'monitor', 'nowplaying'].includes(t.action.type)
+  side.replaceChildren(
+    h('h2', {}, 'Button'),
+    field('Function', select(t.action.type, Object.entries(TYPES).filter(([k]) => k !== 'delay').map(([k, v]) => [k, v[0]]), (v) => {
+      t.action = { type: v, ...structuredClone(TYPES[v][1]) }; auto(TYPES[v][3], TYPES[v][2], true); draw(); changed(false)
+    })),
+    ...actionFields(t.action, auto),
+    field('Name', labelInput),
+    h('div', { className: 'f', style: { marginTop: '13px', fontWeight: 600 } }, 'Color'),
+    h('div', { className: 'colors' }, S.colors.map((c) => h('button', { style: { background: c }, className: c === t.color ? 'on' : '', 'aria-label': 'Color ' + c, onclick: () => { t.color = c; draw(); changed(false) } }))),
+    field('Icon', h('input', { placeholder: 'Search icons', oninput: (e) => drawIcons(e.target.value.trim().toLowerCase()) })), icons,
+    noTest ? '' : h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: !!t.confirm, onchange: (e) => { t.confirm = e.target.checked; changed(false) } }), 'Tap twice to run'),
+    h('div', { className: 'row' },
+      noTest ? '' : h('button', { className: 'main', onclick: async () => {
+        msg.className = ''; msg.textContent = 'Running…'
+        try { msg.textContent = (await api('POST', 'test', t.action)).message } catch (e) { msg.className = 'bad'; msg.textContent = e.message }
+      } }, 'Test'),
+      h('button', { className: 'bad', onclick: () => { cur().tiles = cur().tiles.filter((x) => x !== t); sel = null; draw(); changed(false) } }, 'Delete')),
+    msg)
+}
+
+try {
+  S = await api('GET', 'state')
+  cfg = S.config; last = JSON.stringify(cfg)
+  $('notes').replaceChildren(...S.notes.map((n) => h('p', {}, n)))
+  draw()
+} catch (e) { $('status').textContent = e.message }
+</script>
+</body>
+</html>
