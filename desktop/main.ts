@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeImage, Notification, shell, Tray } from 'electron'
+import { app, BrowserWindow, Menu, nativeImage, Notification, powerMonitor, shell, Tray } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -11,10 +11,11 @@ import { CarThing } from './device'
 import { createIdentity, Identity } from './identity'
 import { Remote, remoteDefaults } from './remote'
 import { Screen } from './screen'
+import { updateDefaults, Updater } from './update'
 
 // ---- settings
 const settingsFile = join(app.getPath('userData'), 'settings.json')
-const settings = { token: randomBytes(24).toString('hex'), brightness: 80, firstRun: true, identity: null as Identity | null, remote: remoteDefaults() }
+const settings = { token: randomBytes(24).toString('hex'), brightness: 80, firstRun: true, identity: null as Identity | null, remote: remoteDefaults(), update: updateDefaults(), version: '', reopen: false }
 try { Object.assign(settings, JSON.parse(readFileSync(settingsFile, 'utf8'))) } catch { /* first start */ }
 const saveSettings = (): void => {
   mkdirSync(dirname(settingsFile), { recursive: true })
@@ -71,6 +72,9 @@ let core: Core
 let car: CarThing
 let screen: Screen
 let remote: Remote
+let updater: Updater
+let lastTouch = 0 // last use of the Car Thing
+let afterQuit: (() => void) | null = null
 let quitting = false
 const icon = join(__dirname, 'icon.png')
 
@@ -90,9 +94,9 @@ function openWindow(): void {
 let drawn = ''
 function drawTray(): void {
   if (!tray || !car) return
-  const r = remote.status()
+  const r = remote.status(), u = updater.status()
   // A new menu closes an open one, so make it only after a change.
-  const key = JSON.stringify([car.status, hasAutostart(), r.active, r.online, r.hosts])
+  const key = JSON.stringify([car.status, hasAutostart(), r.active, r.online, r.hosts, u.state, u.version])
   if (key === drawn) return
   drawn = key
   tray.setToolTip(`Control Panel: ${car.status.message}`)
@@ -104,29 +108,52 @@ function drawTray(): void {
     ...(r.hosts.length ? [{ label: 'The Car Thing shows', submenu: [{ id: '', name: 'This computer' }, ...r.hosts].map((h) => (
       { label: h.name, type: 'radio' as const, checked: (r.active || '') === h.id, click: () => void remote.command({ op: 'use', id: h.id }) })) }] : []),
     { label: 'Start at login', type: 'checkbox', checked: hasAutostart(), click: (i) => { setAutostart(i.checked); drawTray() } },
+    ...(u.state === 'off' ? [] : [u.state === 'ready' || u.state === 'available'
+      ? { label: `Install version ${u.version}`, click: () => void updater.install() }
+      : { label: 'Check for updates', enabled: !['checking', 'downloading', 'installing'].includes(u.state), click: () => { openWindow(); void updater.check(true) } }]),
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ]))
 }
 
-const status = (): DeviceStatus => ({ ...car.status, brightness: settings.brightness, autostart: hasAutostart(), version: app.getVersion(), remote: remote.status() })
+const status = (): DeviceStatus => ({ ...car.status, brightness: settings.brightness, autostart: hasAutostart(), version: app.getVersion(), remote: remote.status(), update: updater.status() })
+
+function notify(body: string, click: () => void): void {
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title: 'Car Thing Control Panel', body })
+  n.on('click', click)
+  n.show()
+}
 
 async function main(): Promise<void> {
   Menu.setApplicationMenu(null)
   settings.identity ||= createIdentity()
   settings.remote = { ...remoteDefaults(), ...settings.remote }
-  screen = new Screen(settings.token, (type, payload) => (remote.away ? remote.send(type, payload) : core.receive(type, payload)),
+  settings.update = { ...updateDefaults(), ...settings.update }
+  updater = new Updater({
+    version: app.getVersion(), enabled: app.isPackaged && (windows || process.platform === 'linux'), dir: join(app.getPath('userData'), 'updates'),
+    settings: settings.update, save: saveSettings, onChange: drawTray,
+    onReady: (version) => { if (!windows) notify(`Version ${version} is ready. Click to install it.`, () => void updater.install()) },
+    isIdle: () => !win && powerMonitor.getSystemIdleTime() > 300 && Date.now() - lastTouch > 300e3,
+    quit: (then) => {
+      settings.reopen = !!win
+      saveSettings()
+      if (then === 'relaunch') app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--hidden' && a !== '--updated'), '--updated'] })
+      else afterQuit = then
+      app.quit()
+    }
+  })
+  const touch = (type: string): void => { if (type !== 'cp-hello') lastTouch = Date.now() }
+  screen = new Screen(settings.token, (type, payload) => (touch(type), remote.away ? remote.send(type, payload) : core.receive(type, payload)),
     () => screen.send('cp-link', remote.waiting))
   remote = new Remote({
     name: hostname().replace(/\.local$/, ''), identity: settings.identity, settings: settings.remote, save: saveSettings, onChange: drawTray,
-    receive: (type, payload) => core.receive(type, payload),
+    receive: (type, payload) => { touch(type); core.receive(type, payload) },
     toScreen: (type, payload) => screen.send(type, payload),
     resetScreen: () => screen.reset(),
     onPending: (name) => {
       if (!Notification.isSupported()) return openWindow()
-      const n = new Notification({ title: 'Car Thing Control Panel', body: `${name} wants to control this computer. Click to answer.` })
-      n.on('click', openWindow)
-      n.show()
+      notify(`${name} wants to control this computer. Click to answer.`, openWindow)
     }
   })
   core = new Core({
@@ -143,6 +170,7 @@ async function main(): Promise<void> {
         }
         if (typeof change?.autostart === 'boolean') { setAutostart(change.autostart); drawTray() }
         if (change?.remote) await remote.command(change.remote)
+        if (change?.update) await updater.command(change.update)
         if (change?.restart) await car.restartScreen()
         return status()
       }
@@ -154,6 +182,9 @@ async function main(): Promise<void> {
   screen.attach(server)
   car = new CarThing(findAdb(), readFileSync(join(__dirname, 'screen.html'), 'utf8'), +new URL(url).port, settings.token, () => settings.brightness, drawTray)
   if (settings.firstRun) { setAutostart(true); settings.firstRun = false }
+  const updated = settings.version && settings.version !== app.getVersion(), reopen = settings.reopen
+  settings.version = app.getVersion()
+  settings.reopen = false
   saveSettings()
   try {
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 32 }))
@@ -162,7 +193,10 @@ async function main(): Promise<void> {
   } catch (e) { console.warn('No tray on this desktop:', (e as Error).message) }
   remote.start()
   car.start()
-  if (!process.argv.includes('--hidden')) openWindow()
+  updater.start()
+  if (updated) notify(`Version ${app.getVersion()} is installed.`, openWindow)
+  // The installer starts the app with --updated.
+  if (process.argv.includes('--updated') ? reopen : !process.argv.includes('--hidden')) openWindow()
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -175,7 +209,7 @@ else {
     if (!car) return
     e.preventDefault()
     // Give the Car Thing back, but do not wait long.
-    void Promise.race([car.stop(), new Promise((r) => setTimeout(r, 5000))]).catch(() => {}).then(() => { remote.stop(); screen.close(); core.stop(); app.quit() })
+    void Promise.race([car.stop(), new Promise((r) => setTimeout(r, 5000))]).catch(() => {}).then(() => { updater.stop(); remote.stop(); screen.close(); core.stop(); afterQuit?.(); app.quit() })
   })
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => app.quit())
   app.whenReady().then(main).catch((e) => { console.error(e); app.exit(1) })

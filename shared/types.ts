@@ -125,6 +125,18 @@ export interface DeviceStatus {
   autostart: boolean
   version: string
   remote: RemoteStatus
+  update: UpdateStatus
+}
+
+export interface UpdateStatus {
+  state: 'off' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing' | 'error'
+  /** The new version, or "" */
+  version: string
+  message: string
+  progress: number
+  auto: boolean
+  hasKey: boolean
+  needsKey: boolean
 }
 
 /** Other computers. A "host" shows its panel on the Car Thing of a "guest". */

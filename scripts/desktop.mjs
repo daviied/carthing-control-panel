@@ -4,7 +4,7 @@ import { build as pack } from 'electron-builder'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
 
-const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+const version = process.env.VERSION || JSON.parse(readFileSync('package.json', 'utf8')).version // VERSION is for the update test
 const out = 'dist-desktop/app'
 rmSync('dist-desktop', { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
@@ -38,7 +38,7 @@ if (process.argv.includes('--package')) {
     ...(windows ? { win: ['nsis'] } : { linux: ['deb'] }), x64: true, publish: 'never',
     config: {
       appId: 'com.carthing.controlpanel', electronVersion: JSON.parse(readFileSync('node_modules/electron/package.json', 'utf8')).version,
-      directories: { app: out, output: 'dist-desktop/release', buildResources: 'desktop' }, npmRebuild: false,
+      directories: { app: out, output: 'dist-desktop/release', buildResources: 'desktop' }, npmRebuild: false, ...(process.env.VERSION ? { compression: 'store' } : {}),
       linux: { syncDesktopName: true, executableName: 'carthing-control-panel', category: 'Utility', icon: 'desktop/icon.png', maintainer: 'Car Thing Control Panel', artifactName: 'carthing-control-panel-${version}-${arch}.${ext}' },
       win: {
         icon: 'desktop/icon.png', executableName: 'carthing-control-panel',
@@ -49,7 +49,7 @@ if (process.argv.includes('--package')) {
       deb: {
         compression: process.env.FAST ? 'gz' : 'xz',
         // apt installs all of these with the app
-        depends: ['adb', 'pulseaudio-utils', 'playerctl', 'python3', 'xdotool', 'gnome-screenshot', 'libglib2.0-bin', 'xdg-utils', 'procps',
+        depends: ['adb', 'pulseaudio-utils', 'playerctl', 'python3', 'xdotool', 'gnome-screenshot', 'libglib2.0-bin', 'xdg-utils', 'procps', 'pkexec | policykit-1',
           'libgtk-3-0t64 | libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'libatspi2.0-0t64 | libatspi2.0-0', 'libuuid1', 'libsecret-1-0'],
         recommends: ['libayatana-appindicator3-1'],
         afterInstall: 'dist-desktop/after-install.sh',

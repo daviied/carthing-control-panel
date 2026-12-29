@@ -25,6 +25,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; pa
 #device-bar:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; max-width: 1240px; margin: 0 auto 12px; padding: 10px 14px; background: var(--tile); border-radius: 10px; width: calc(100% - 40px); }
 #device-bar .state { margin-right: auto; font-weight: 600; } #device-bar .state::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; background: var(--c); }
 #device-bar input[type=range] { width: 130px; margin: 0 0 0 8px; padding: 0; vertical-align: middle; accent-color: var(--hot); }
+#updates { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; padding: 12px 14px; } #updates summary { cursor: pointer; font-weight: 600; } #updates p { margin-top: 8px; } #updates .bad { color: var(--bad); } #updates .row > input { flex: 1; min-width: 180px; margin: 0; } #updates ol { margin: 6px 0 0 20px; color: var(--dim); font-size: 13.5px; } #updates a { color: var(--hot); }
 #remote { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } #remote[hidden] { display: none; }
 #remote summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } #remote .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
 #remote h3 { font-size: 15px; margin: 6px 0; } #remote p { margin: 6px 0; } #remote .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } #remote .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
@@ -95,6 +96,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 </header>
 <div id="device-bar" hidden></div>
 <details id="remote" hidden></details>
+<details id="updates" hidden></details>
 <div id="notes"></div>
 <main>
   <section>
@@ -566,6 +568,39 @@ function remoteView(r, set) {
   if (focus) address.focus()
 }
 
+// ---- updates (desktop app only)
+let updateDrawn = ''
+function updateView(u, version, set) {
+  const box = $('updates'), key = JSON.stringify([u, version])
+  if (u.state === 'off' || key === updateDrawn) return
+  const old = $('update-key'), focus = old && document.activeElement === old
+  if (box.hidden || u.needsKey) box.open = u.needsKey || u.state === 'available' || u.state === 'ready'
+  if (!updateDrawn.includes(`"state":"${u.state}"`) && ['available', 'ready', 'installing'].includes(u.state)) box.open = true
+  updateDrawn = key; box.hidden = false
+  const send = (c) => set({ update: c })
+  const busy = ['checking', 'downloading', 'installing'].includes(u.state)
+  const text = {
+    idle: `Version ${version}`, checking: 'Checking for updates…', current: `Version ${version} is the newest version`, available: `Version ${u.version} is available`,
+    downloading: `Downloading version ${u.version}: ${u.progress}%`, ready: `Version ${u.version} is ready to install`, installing: `Installing version ${u.version}. The app starts again after that.`, error: 'The update check failed'
+  }[u.state]
+  const input = h('input', { id: 'update-key', type: 'password', autocomplete: 'off', placeholder: 'github_pat_…', 'aria-label': 'GitHub key', value: old ? old.value : '' })
+  box.replaceChildren(
+    h('summary', {}, `Updates: ${text}`),
+    ...(u.message ? [h('p', { className: 'bad', role: 'alert' }, u.message)] : []),
+    h('div', { className: 'row' },
+      u.state === 'available' || u.state === 'ready' ? h('button', { className: 'main', onclick: () => send({ op: 'install' }) }, 'Install now') : null,
+      h('button', { disabled: busy, onclick: () => send({ op: 'check' }) }, 'Check for updates'),
+      h('label', {}, h('input', { type: 'checkbox', checked: u.auto, onchange: (e) => send({ auto: e.target.checked }) }), ' Update automatically')),
+    h('p', { className: 'hint' }, S.platform === 'win32' ? 'The app installs an update when nobody uses the computer for 5 minutes.' : 'The app downloads an update and tells you. Ubuntu asks for your password to install it.'),
+    ...(u.needsKey ? [
+      h('ol', {}, h('li', {}, 'Open ', h('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank' }, 'github.com: new fine-grained token')),
+        h('li', {}, 'Repository access: "Only select repositories", and select carthing-control-panel'), h('li', {}, 'Repository permissions: "Contents", read-only. Give no other permission.'), h('li', {}, 'Paste the token here. It stays on this computer.')),
+      h('div', { className: 'row' }, input, h('button', { onclick: () => send({ key: input.value }) }, 'Save key'))
+    ] : []),
+    ...(u.hasKey ? [h('div', { className: 'row' }, h('span', { className: 'sub' }, 'A GitHub key is saved on this computer.'), h('button', { onclick: () => send({ key: '' }) }, 'Remove key'))] : []))
+  if (focus && $('update-key')) $('update-key').focus()
+}
+
 // ---- Car Thing connection (desktop app only)
 function deviceBar() {
   const bar = $('device-bar'); bar.hidden = false
@@ -576,6 +611,7 @@ function deviceBar() {
   const show = (d) => {
     S.device = d
     remoteView(d.remote, set)
+    updateView(d.update, d.version, set)
     state.textContent = d.message
     state.style.setProperty('--c', { ready: '#4cd787', working: '#ffb02e', waiting: '#59616d' }[d.state] || '#ff6b5e')
     if (document.activeElement !== range) range.value = d.brightness

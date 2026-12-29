@@ -50,6 +50,14 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 - Drag a button to move it. Set its name, color, icon, or your own image.
 - The editor is also at `http://localhost:8899`. If the port is in use, the app uses the next free port.
 
+## Updates
+The app looks for a new version at the start and then each 6 hours. Open **Updates** in the editor, or use the tray menu, to look now.
+- **Windows** installs an update automatically when nobody uses the computer or the Car Thing for 5 minutes.
+- **Ubuntu** downloads an update automatically and tells you. Click the message and type your password to install it.
+- Turn off **Update automatically** to decide each time.
+
+This repository is private, so the app needs a GitHub key on each computer. The **Updates** section shows how to make one: a fine-grained token, only for this repository, with read-only **Contents**. The key stays on the computer. If the repository is public, no key is necessary. The app checks the SHA-256 of each download before it installs it.
+
 ## Button settings
 The display and the actions of a button are separate. For example, a button can show the CPU load and open a website.
 - **Preset**: fills in all settings for a common button. Change them after that.

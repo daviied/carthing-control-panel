@@ -29,6 +29,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: Build a newer version for the update test
+        run: npm run package:desktop && mv dist-desktop/release/*.deb /tmp/v99.deb
+        env: { VERSION: 99.0.0, FAST: '1' }
       - run: npm run package:desktop
         env: { FAST: "${{ github.ref != 'refs/heads/main' && '1' || '' }}" }
       - name: Install the package
@@ -38,6 +41,10 @@ jobs:
       - name: Test real key input
         run: sudo modprobe uinput && sudo chmod 666 /dev/uinput && node scripts/test-keys.mjs
         timeout-minutes: 2
+      - name: Test an update
+        run: xvfb-run -a node scripts/test-update.mjs /usr/bin/carthing-control-panel /tmp/v99.deb "dpkg -s carthing-control-panel"
+        env: { REQUIRE_VERSION: '1' }
+        timeout-minutes: 4
       - if: matrix.os == 'ubuntu-22.04'
         uses: actions/upload-artifact@v4
         with: { name: deb, path: dist-desktop/release/*.deb, compression-level: 0 }
@@ -50,6 +57,9 @@ jobs:
       - run: npm ci
       - run: node scripts/test-windows.mjs
         timeout-minutes: 3
+      - name: Build a newer version for the update test
+        run: npm run package:desktop; Move-Item dist-desktop/release/*-setup.exe v99-setup.exe
+        env: { VERSION: 99.0.0 }
       - run: npm run package:desktop
       - name: Install
         shell: pwsh
@@ -60,6 +70,10 @@ jobs:
           "APP=$dir/carthing-control-panel.exe" >> $env:GITHUB_ENV
       - run: node scripts/test-desktop.mjs "$env:APP"
         timeout-minutes: 3
+      - name: Test an update
+        run: node scripts/test-update.mjs "$env:APP" v99-setup.exe "powershell -NoProfile -Command (Get-Item '$env:APP').VersionInfo.ProductVersion"
+        env: { REQUIRE_VERSION: '1' }
+        timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         with: { name: exe, path: dist-desktop/release/*-setup.exe, compression-level: 0 }
   release:
@@ -82,5 +96,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           tag="v$(node -p "require('./deskthing/manifest.json').version")"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Ubuntu: install the .deb file. Windows: run the setup file. They do not need DeskThing. macOS: install the zip file in DeskThing."
+          # A draft is not visible to the updater before all files are there.
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "$tag" --notes "Ubuntu: install the .deb file. Windows: run the setup file. They do not need DeskThing. macOS: install the zip file in DeskThing."
           gh release upload "$tag" packages/* dist/*.zip dist/latest.json --clobber
+          gh release edit "$tag" --draft=false --latest
