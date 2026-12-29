@@ -185,6 +185,45 @@ namespace Panel {
     }
   }
 
+  [ComImport, Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItemImageFactory { [PreserveSig] int GetImage(Size size, int flags, out IntPtr bitmap); }
+  [StructLayout(LayoutKind.Sequential)] struct Size { public int w; public int h; }
+  [StructLayout(LayoutKind.Sequential)] struct BitmapInfo { public int type; public int width; public int height; public int stride; public ushort planes; public ushort bpp; public IntPtr bits; }
+  [ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IApplicationActivationManager {
+    [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.LPWStr)] string args, int options, out uint pid);
+  }
+
+  public static class Programs {
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path, IntPtr ctx, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object item);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetObject(IntPtr h, int size, out BitmapInfo info);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+
+    /// Raw BGRA pixels of the program icon: width, height, then the rows from the top.
+    public static byte[] Icon(string path, int size, out int width, out int height) {
+      Guid iid = new Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"); object item; IntPtr h;
+      width = height = 0;
+      if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item) < 0) return null;
+      Size s = new Size(); s.w = size; s.h = size;
+      if (((IShellItemImageFactory)item).GetImage(s, 4, out h) < 0) return null;
+      try {
+        BitmapInfo b;
+        if (GetObject(h, Marshal.SizeOf(typeof(BitmapInfo)), out b) == 0 || b.bpp != 32 || b.bits == IntPtr.Zero) return null;
+        byte[] raw = new byte[b.stride * b.height], px = new byte[raw.Length];
+        Marshal.Copy(b.bits, raw, 0, raw.Length);
+        for (int y = 0; y < b.height; y++) Array.Copy(raw, (b.height - 1 - y) * b.stride, px, y * b.stride, b.stride);
+        width = b.width; height = b.height;
+        return px;
+      } finally { DeleteObject(h); }
+    }
+    public static void Activate(string id, string args) {
+      uint pid;
+      IApplicationActivationManager m = (IApplicationActivationManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")));
+      int hr = m.ActivateApplication(id, args, 0, out pid);
+      if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+    }
+  }
+
   public static class Keys {
     [StructLayout(LayoutKind.Sequential)] struct MouseInput { public int dx; public int dy; public uint data; public uint flags; public uint time; public IntPtr extra; }
     [StructLayout(LayoutKind.Sequential)] struct KeyInput { public ushort vk; public ushort scan; public uint flags; public uint time; public IntPtr extra; }
@@ -219,6 +258,25 @@ namespace Panel {
 }`
 
 const LOOP = String.raw`
+# Windows media session (Windows 10 and later). WinRT calls are async, so wait for the task.
+$script:media = $null
+function Await($op, [Type]$type) {
+  $m = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*1' } | Select-Object -First 1
+  $t = $m.MakeGenericMethod($type).Invoke($null, @($op))
+  if (-not $t.Wait(4000)) { throw 'The media player did not answer' }
+  $t.Result
+}
+function Session {
+  if (-not $script:media) {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $script:media = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+  }
+  $script:media.GetCurrentSession()
+}
+function MediaInfo($s) { Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]) }
+
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 [Console]::Out.WriteLine('{"ready":true}')
 while ($null -ne ($line = [Console]::In.ReadLine())) {
@@ -237,6 +295,59 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'open' {
         if ($q.target -like 'shell:*') { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $q.target + '"') }
         else { Start-Process -FilePath ([Environment]::ExpandEnvironmentVariables($q.target)) }
+      }
+      'song' {
+        $s = Session
+        if ($s) {
+          $p = MediaInfo $s; $t = $s.GetTimelineProperties()
+          $playing = [string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing'
+          $pos = $t.Position.TotalSeconds
+          if ($playing -and $t.LastUpdatedTime.Year -gt 2000) { $pos += ([DateTimeOffset]::Now - $t.LastUpdatedTime).TotalSeconds }
+          if ($p.Title) { $r = @{ title = [string]$p.Title; artist = [string]$p.Artist; album = [string]$p.AlbumTitle; playing = $playing; position = [Math]::Min($pos, $t.EndTime.TotalSeconds); duration = $t.EndTime.TotalSeconds } }
+        }
+      }
+      'art' {
+        $s = Session
+        if ($s) {
+          $ref = (MediaInfo $s).Thumbnail
+          if ($ref) {
+            $st = Await ($ref.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+            $n = [uint32]$st.Size
+            if ($n -gt 0 -and $n -lt 8MB) {
+              $rd = [Windows.Storage.Streams.DataReader]::new($st)
+              $null = Await ($rd.LoadAsync($n)) ([uint32])
+              $bytes = New-Object byte[] $n; $rd.ReadBytes($bytes)
+              $r = 'data:image/x;base64,' + [Convert]::ToBase64String($bytes)
+            }
+          }
+        }
+      }
+      'seek' { $s = Session; if ($s) { $null = Await ($s.TryChangePlaybackPositionAsync([int64]$q.seconds * 10000000)) ([bool]) } }
+      'icon' {
+        $w = 0; $h = 0
+        $px = [Panel.Programs]::Icon($q.target, 96, [ref]$w, [ref]$h)
+        if ($px) {
+          Add-Type -AssemblyName System.Drawing
+          $bmp = New-Object System.Drawing.Bitmap $w, $h, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+          $d = $bmp.LockBits((New-Object System.Drawing.Rectangle 0, 0, $w, $h), 'WriteOnly', $bmp.PixelFormat)
+          [Runtime.InteropServices.Marshal]::Copy($px, 0, $d.Scan0, $px.Length); $bmp.UnlockBits($d)
+          $ms = New-Object System.IO.MemoryStream; $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+          $r = 'data:image/png;base64,' + [Convert]::ToBase64String($ms.ToArray())
+        }
+      }
+      'launch' {
+        $id = $q.target -replace '^shell:AppsFolder\\', ''
+        if ($id -match '!') { [Panel.Programs]::Activate($id, $q.args) }
+        else {
+          # The Start menu shortcut has the path of the program and its own flags.
+          $dirs = @([Environment]::GetFolderPath('StartMenu'), [Environment]::GetFolderPath('CommonStartMenu'))
+          $lnk = Get-ChildItem -LiteralPath $dirs -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq $q.name } | Select-Object -First 1
+          if (-not $lnk) { throw "Cannot use flags with $($q.name). Use 'Run a command' for this program." }
+          $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk.FullName)
+          $a = @{ FilePath = $sc.TargetPath; ArgumentList = ($sc.Arguments + ' ' + $q.args).Trim() }
+          if ($sc.WorkingDirectory -and (Test-Path -LiteralPath $sc.WorkingDirectory)) { $a.WorkingDirectory = $sc.WorkingDirectory }
+          Start-Process @a
+        }
       }
       'programs' { $r = @(Get-StartApps | ForEach-Object { @{ n = $_.Name; i = $_.AppID } }) }
       'lock' { [void][Panel.Keys]::LockWorkStation() }

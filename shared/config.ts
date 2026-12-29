@@ -12,7 +12,7 @@ function cleanStep(s: any): Step | null {
     case 'hotkey': return { type: 'hotkey', keys: str(s.keys, 100) }
     case 'text': return { type: 'text', text: str(s.text) }
     case 'open': return { type: 'open', target: str(s.target) }
-    case 'launch': return { type: 'launch', target: str(s.target), name: str(s.name, 200) }
+    case 'launch': return { type: 'launch', target: str(s.target), name: str(s.name, 200), ...(typeof s.args === 'string' && s.args.trim() ? { args: str(s.args) } : {}) }
     case 'command': return { type: 'command', command: str(s.command, 8000) }
     case 'media': return { type: 'media', cmd: oneOf(s.cmd, MEDIA) }
     case 'delay': return { type: 'delay', ms: int(s.ms, 0, 30000, 200) }

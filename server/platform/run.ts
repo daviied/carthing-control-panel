@@ -19,11 +19,43 @@ export function run(cmd: string, args: string[], timeout = 8000): Promise<string
   })
 }
 
+/** Splits flags like a shell: spaces, 'single' and "double" quotes, and backslash. Nothing else is special. */
+export function splitArgs(text: string): string[] {
+  const out: string[] = []
+  let cur = '', open = false, quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote) {
+      if (c === quote) quote = ''
+      else if (c === '\\' && quote === '"' && '"\\$`'.includes(text[i + 1] || ' ')) cur += text[++i]
+      else cur += c
+    } else if (c === '"' || c === "'") { quote = c; open = true }
+    else if (c === '\\' && i + 1 < text.length) { cur += text[++i]; open = true }
+    else if (/\s/.test(c)) { if (open) out.push(cur); cur = ''; open = false }
+    else { cur += c; open = true }
+  }
+  if (quote) throw new Error(`The flags have an open quote: ${quote}`)
+  if (open) out.push(cur)
+  return out
+}
+
+/** Starts a program that stays open when this app stops. Fails if the program fails in the first second. */
+export function start(cmd: string, args: string[], what = cmd, cwd?: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore', env: userEnv(), cwd })
+    child.on('error', () => reject(new Error(`Cannot start ${cmd}`)))
+    const timer = setTimeout(resolve, 1000)
+    child.on('exit', (c) => { clearTimeout(timer); c ? reject(new Error(`Cannot open ${what}`)) : resolve() })
+    child.unref()
+  })
+}
+
 /** Environment for programs that the user sees. They keep the language of the user. */
 export const userEnv = (): NodeJS.ProcessEnv => {
   const e = env()
   if (process.env.LC_ALL) e.LC_ALL = process.env.LC_ALL
   else delete e.LC_ALL
+  delete e.CHROME_DESKTOP // Electron sets it, and it confuses other programs
   return e
 }
 

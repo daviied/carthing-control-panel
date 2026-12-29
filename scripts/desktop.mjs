@@ -1,6 +1,7 @@
-// Builds the desktop app into dist-desktop/app. With --package it also makes the .deb file.
+// Builds the desktop app into dist-desktop/app. With --package it also makes the .deb file (Linux) or the installer (Windows).
 import { build } from 'esbuild'
 import { build as pack } from 'electron-builder'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -23,14 +24,27 @@ writeFileSync(`${out}/package.json`, JSON.stringify({
 }, null, 2))
 console.log('desktop app is in', out)
 
+const windows = process.platform === 'win32'
+if (process.argv.includes('--package') && windows) {
+  // adb for Windows, from Google
+  const r = await fetch('https://dl.google.com/android/repository/platform-tools-latest-windows.zip')
+  if (!r.ok) throw new Error(`Cannot download adb: ${r.status}`)
+  writeFileSync('dist-desktop/adb.zip', Buffer.from(await r.arrayBuffer()))
+  execFileSync('C:\\Windows\\System32\\tar.exe', ['-xf', 'adb.zip'], { cwd: 'dist-desktop' })
+}
 if (process.argv.includes('--package')) {
   writeFileSync('dist-desktop/after-install.sh', readFileSync('node_modules/app-builder-lib/templates/linux/after-install.tpl', 'utf8') + readFileSync('desktop/after-install.sh', 'utf8'))
   await pack({
-    linux: ['deb'], x64: true, publish: 'never',
+    ...(windows ? { win: ['nsis'] } : { linux: ['deb'] }), x64: true, publish: 'never',
     config: {
       appId: 'com.carthing.controlpanel', electronVersion: JSON.parse(readFileSync('node_modules/electron/package.json', 'utf8')).version,
       directories: { app: out, output: 'dist-desktop/release', buildResources: 'desktop' }, npmRebuild: false,
       linux: { syncDesktopName: true, executableName: 'carthing-control-panel', category: 'Utility', icon: 'desktop/icon.png', maintainer: 'Car Thing Control Panel', artifactName: 'carthing-control-panel-${version}-${arch}.${ext}' },
+      win: {
+        icon: 'desktop/icon.png', executableName: 'carthing-control-panel',
+        extraResources: [{ from: 'dist-desktop/platform-tools', to: 'adb', filter: ['adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'libwinpthread-1.dll', 'NOTICE.txt'] }]
+      },
+      nsis: { oneClick: true, perMachine: false, artifactName: 'carthing-control-panel-${version}-setup.${ext}' },
       electronLanguages: ['en-US'],
       deb: {
         compression: process.env.FAST ? 'gz' : 'xz',

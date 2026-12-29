@@ -77,3 +77,4 @@ svg { display: block; width: 100%; height: 100%; }
 .music .keys .play { background: #e8eaed; color: #0c0e11; }
 .music .keys .play:active { background: #b9bfc8; }
 #app.down { opacity: .35; }
+#wait { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; align-items: center; justify-content: center; text-align: center; padding: 0 80px; background: rgba(12, 14, 17, .94); font-size: 28px; font-weight: 600; }

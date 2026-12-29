@@ -27,7 +27,7 @@ const el = (tag: string, cls = '', html = ''): HTMLElement => {
 const $ = (id: string): HTMLElement => document.getElementById(id)!
 $('root').innerHTML = `<div id="app"><div id="tabs"></div><div id="grid"></div>
 <div id="rail" role="button" aria-label="Mute the dial target"><div class="track"><div class="fill"></div><div class="ico"></div><div class="num"></div></div></div></div>
-<div id="hud"><b></b><span></span></div><div id="toast"></div>`
+<div id="hud"><b></b><span></span></div><div id="toast"></div><div id="wait"></div>`
 
 const timers: Record<string, number> = {}
 const flash = (id: string, ms: number): void => {
@@ -345,6 +345,11 @@ link.on('cp-state', (d) => {
 link.on('cp-toast', (d) => toast(d.text, d.error))
 link.on('cp-song', (d) => { song = d; songAt = Date.now(); update() })
 link.on('cp-art', (d) => { art = d || ''; update() })
+link.on('cp-link', (text) => {
+  const box = $('wait')
+  box.textContent = text || ''
+  box.style.display = text ? 'flex' : 'none'
+})
 link.onDown((down) => $('app').classList.toggle('down', down))
 if (link.standalone) setInterval(() => { if (showMusic) update() }, 500)
 

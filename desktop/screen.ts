@@ -7,7 +7,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 export class Screen {
   private wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 16 })
   private ping = setInterval(() => this.send('cp-ping', null), 5000)
-  constructor(private token: string, private receive: (type: string, payload: unknown) => void) {}
+  constructor(private token: string, private receive: (type: string, payload: unknown) => void, private greet: () => void) {}
 
   attach(server: Server): void {
     server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -16,6 +16,7 @@ export class Screen {
       if (url.pathname !== '/screen' || given.length !== want.length || !timingSafeEqual(given, want)) return socket.destroy()
       this.wss.handleUpgrade(req, socket, head, (ws) => {
         ws.on('error', () => {})
+        this.greet()
         ws.on('message', (data) => {
           try {
             const m = JSON.parse(String(data))
@@ -30,5 +31,7 @@ export class Screen {
     const data = JSON.stringify({ type, payload })
     for (const c of this.wss.clients) if (c.readyState === WebSocket.OPEN) c.send(data)
   }
+  /** The page connects again and reads all data. */
+  reset(): void { for (const c of this.wss.clients) c.terminate() }
   close(): void { clearInterval(this.ping); for (const c of this.wss.clients) c.terminate() }
 }

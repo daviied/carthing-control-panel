@@ -1,13 +1,12 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { accessSync, constants, existsSync, readdirSync } from 'node:fs'
-import { spawn } from 'node:child_process'
 import { AudioState, Level } from '../../shared/types'
 import { KEYS, Mod, parseCombo } from '../../shared/keys'
 import { Backend } from './types'
 import { Helper } from './helper'
-import { desktopPrograms, findIcon } from './linux-programs'
+import { desktopCommand, desktopPrograms, findIcon } from './linux-programs'
 import { textChords, UINPUT_PY } from './linux-keys'
-import { env, nvidiaGpu, osRam, pct, run, shell, userEnv } from './run'
+import { env, nvidiaGpu, osRam, pct, run, shell, splitArgs, start } from './run'
 
 const pactl = (...args: string[]): Promise<string> => run('pactl', args)
 const list = async (kind: string): Promise<any[]> => JSON.parse((await pactl('-f', 'json', 'list', kind)) || '[]')
@@ -111,18 +110,20 @@ export function linux(): Backend {
       if (tool === 'uinput') return void (await keyboard.call('keys', { chords: textChords(text) }))
       await run(tool, tool === 'wtype' ? ['--', text] : ['type', '--', text], 30000)
     },
-    open: (target) => new Promise((resolve, reject) => {
+    async open(target) {
       // A .desktop file or a program name starts a program. A URL, file, or folder opens in its default app.
-      const desktop = /^\/.*\.desktop$/.test(target)
-      if (desktop && !existsSync(target)) return reject(new Error('This program is not installed now'))
-      const path = target.replace(/^~(?=\/|$)/, process.env.HOME || '~')
-      const [cmd, args] = desktop ? ['gio', ['launch', target]] : /^[\w.+-]+$/.test(target) && has(target) ? [target, []] : ['xdg-open', [path]]
-      const child = spawn(cmd as string, args as string[], { detached: true, stdio: 'ignore', env: userEnv() })
-      child.on('error', () => reject(new Error(`${cmd} is not installed`)))
-      const timer = setTimeout(resolve, 1000)
-      child.on('exit', (c) => { clearTimeout(timer); c ? reject(new Error(`Cannot open ${target}`)) : resolve() })
-      child.unref()
-    }),
+      if (/^\/.*\.desktop$/.test(target)) {
+        if (!existsSync(target)) throw new Error('This program is not installed now')
+        return start('gio', ['launch', target], target)
+      }
+      if (/^[\w.+-]+$/.test(target) && has(target)) return start(target, [])
+      return start('xdg-open', [target.replace(/^~(?=\/|$)/, process.env.HOME || '~')], target)
+    },
+    async launch(target, name, args) {
+      const { command, cwd, terminal } = await desktopCommand(target, splitArgs(args).map((a) => a.replace(/^~(?=\/|$)/, process.env.HOME || '~')))
+      if (terminal) command.unshift('x-terminal-emulator', '-e')
+      return start(command[0], command.slice(1), name, cwd)
+    },
     programs: async () => (await desktopPrograms()).map(({ name, target }) => ({ name, target })),
     async programIcon(target) {
       const p = (await desktopPrograms()).find((x) => x.target === target)

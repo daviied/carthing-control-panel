@@ -1,6 +1,6 @@
 # Car Thing Control Panel
 
-Makes the Spotify Car Thing a USB control panel for your computer. On Ubuntu it is a complete desktop app and does not need DeskThing.
+Makes the Spotify Car Thing a USB control panel for your computer. On Ubuntu and Windows it is a complete desktop app and does not need DeskThing.
 
 ## Install on Ubuntu (22.04 or later, 64-bit Intel or AMD)
 The Car Thing must already have firmware with USB access (ADB). If DeskThing works on it, it is ready.
@@ -21,7 +21,22 @@ The app copies one web page into the memory of the Car Thing and mounts it over 
 
 To remove the app: `sudo apt remove carthing-control-panel`.
 
-## Install on Windows and macOS
+## Install on Windows (10 or 11)
+1. Quit DeskThing.
+2. Run `carthing-control-panel-*-setup.exe` from the release. The file has no paid signature, so Windows can show a warning: click **More info > Run anyway**.
+3. Connect the Car Thing. This is not necessary if you use it only from a different computer.
+
+## Show Windows on a Car Thing that is connected to Ubuntu
+Both computers must have this app and be in the same network. The other direction works also.
+1. On the **Windows** computer: open **Other computers** and turn on **Allow other computers**. If Windows Firewall asks, allow **Private networks**.
+2. On the **Ubuntu** computer (with the Car Thing): open **Other computers** and click **Search**, or type the address that Windows shows. Click **Connect**.
+3. Both computers show a code. If the codes are the same, click **Approve** on Windows.
+
+The Car Thing now shows and controls Windows. Design its buttons in the app on Windows. To change back, use the tray menu on Ubuntu: **The Car Thing shows > This computer**.
+
+The connection uses TCP and UDP port 8898 and is always encrypted. If it fails, make sure that the Windows network type is **Private**.
+
+## Install on macOS
 The panel runs as an app in DeskThing there.
 1. Get the `controlpanel-v*.zip` file. Do not extract it.
 2. In DeskThing, open Downloads > Add App > Upload Local File and select the zip file.
@@ -30,7 +45,8 @@ The panel runs as an app in DeskThing there.
 
 ## Design the screen on your computer
 The editor shows the same screen as the Car Thing. Changes go to the Car Thing immediately.
-- Click an empty space to add a button. The first function is **Launch a program**: select a program from the list. On Ubuntu, the button gets the icon of the program.
+- Click an empty space to add a button. The first function is **Launch a program**: select a program from the list. The button gets the icon of the program.
+- **Flags** starts the program with extra flags, for example `--new-window https://example.com`. Put text with spaces in quotes.
 - Drag a button to move it. Set its name, color, icon, or your own image.
 - The editor is also at `http://localhost:8899`. If the port is in use, the app uses the next free port.
 
@@ -41,9 +57,9 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 | Dial | Change the volume |
 | Dial press | Mute |
 | Tap a volume button | Move the dial to that volume. Tap again to go back to the main volume |
-| Fifth top button | Ubuntu app: music screen. DeskThing: its settings |
+| Fifth top button | Desktop app: music screen. DeskThing: its settings |
 | Dial press on the music screen | Play or pause |
-| Back button | Ubuntu app: close the music screen, or go to page 1 |
+| Back button | Desktop app: close the music screen, or go to page 1 |
 
 In DeskThing, the panel also adds actions for volume, mute, microphone mute, and the editor. You can map them to buttons in DeskThing.
 
@@ -56,7 +72,7 @@ In DeskThing, the panel also adds actions for volume, mute, microphone mute, and
 | Media keys | Yes | Accessibility permission | Yes |
 | Shortcuts and text | Yes | Accessibility permission | Yes. Text: US keyboard layout only on Wayland |
 | Screenshot | Yes | Screen Recording permission | Yes |
-| Music screen | No | No | Yes |
+| Music screen | Yes | No | Yes |
 | GPU load | Yes | Yes | NVIDIA, AMD |
 | CPU temperature | No | No | Yes |
 
@@ -74,7 +90,7 @@ Windows does not let a normal app send keys to a window that runs as administrat
 ```
 npm install
 npm start                 # run the desktop app
-npm run package:desktop   # dist-desktop/release/*.deb
+npm run package:desktop   # dist-desktop/release/: .deb on Linux, setup.exe on Windows
 npm run build             # dist/controlpanel-v*.zip for DeskThing
 npm test                  # after "build"
 ```

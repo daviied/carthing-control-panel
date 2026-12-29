@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { AudioState } from '../../shared/types'
 import { KEYS, Mod, parseCombo } from '../../shared/keys'
 import { Backend } from './types'
-import { pct, run, shell } from './run'
+import { pct, run, shell, splitArgs } from './run'
 
 const osa = (script: string, ...args: string[]): Promise<string> => run('osascript', ['-e', script, ...args])
 const MODS: Record<Mod, string> = { ctrl: 'control down', alt: 'option down', shift: 'shift down', meta: 'command down' }
@@ -68,6 +68,7 @@ export function mac(): Backend {
       const path = target.replace(/^~(?=\/)/, process.env.HOME || '~')
       await run('open', isApp ? ['-a', target] : [path])
     },
+    async launch(target, _name, args) { await run('open', ['-a', target, '--args', ...splitArgs(args)]) },
     async programs() {
       const dirs = ['/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities', `${process.env.HOME}/Applications`]
       const lists = await Promise.all(dirs.map(async (d) =>

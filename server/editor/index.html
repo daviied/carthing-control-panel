@@ -25,6 +25,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; pa
 #device-bar:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; max-width: 1240px; margin: 0 auto 12px; padding: 10px 14px; background: var(--tile); border-radius: 10px; width: calc(100% - 40px); }
 #device-bar .state { margin-right: auto; font-weight: 600; } #device-bar .state::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; background: var(--c); }
 #device-bar input[type=range] { width: 130px; margin: 0 0 0 8px; padding: 0; vertical-align: middle; accent-color: var(--hot); }
+#remote { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } #remote[hidden] { display: none; }
+#remote summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } #remote .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
+#remote h3 { font-size: 15px; margin: 6px 0; } #remote p { margin: 6px 0; } #remote .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } #remote .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
+#remote .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } #remote .bad { color: #ff6b5e; } #remote .dot { color: #59616d; } #remote .dot.on { color: #4cd787; }
 #notes { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
 #notes p { background: #2b2414; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
 /* Same shape as the Car Thing screen */
@@ -80,6 +84,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
   <input type="file" id="file" accept=".json" hidden>
 </header>
 <div id="device-bar" hidden></div>
+<details id="remote" hidden></details>
 <div id="notes"></div>
 <main>
   <section>
@@ -313,7 +318,7 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
   }
   const apps = S.audio.apps.map((x) => ['app:' + x.name, x.name])
   switch (a.type) {
-    case 'launch': return [programPicker(a, onprogram)]
+    case 'launch': return [programPicker(a, onprogram), field('Flags', h('input', { value: a.args || '', spellcheck: false, placeholder: '--new-window https://example.com', oninput: (e) => { a.args = e.target.value; changed(false) } }), 'Optional. Put text with spaces in "quotes".')]
     case 'open': return [field('Target', text('target', 'input', { placeholder: { win32: 'https://… or C:\\Program Files\\App\\app.exe', darwin: 'https://… or Safari or ~/Documents' }[S.platform] || 'https://… or firefox or /home/me/Documents' }), 'A web address, file, folder, or program name')]
     case 'hotkey': return [field('Shortcut', hotkeyInput(a), 'Use "mod" for Ctrl on Windows and Linux, and Cmd on macOS')]
     case 'text': return [field('Text', text('text', 'textarea'), 'Do not store passwords here. The config file is plain text.')]
@@ -391,6 +396,56 @@ function drawSide() {
     msg)
 }
 
+// ---- other computers (desktop app only)
+let remoteDrawn = '', searching = false
+function remoteView(r, set) {
+  const key = JSON.stringify([r, searching])
+  if (key === remoteDrawn) return
+  remoteDrawn = key
+  const box = $('remote')
+  if (box.hidden) { box.hidden = false; box.open = !!(r.active || r.allow) }
+  if (r.pending || r.pairing) box.open = true
+  const op = (o) => set({ remote: o })
+  const button = (text, fn) => h('button', { onclick: fn }, text)
+  const old = $('remote-address'), focus = old && document.activeElement === old
+  const address = h('input', { id: 'remote-address', placeholder: '192.168.1.20', spellcheck: false, 'aria-label': 'Address of the other computer', value: old ? old.value : '' })
+  const pair = (a) => op({ op: 'pair', address: a })
+  address.onkeydown = (e) => { if (e.key === 'Enter') pair(address.value) }
+  const search = async () => { searching = true; remoteView(r, set); await op({ op: 'find' }); searching = false; remoteDrawn = ''; remoteView(S.device.remote, set) }
+  const active = r.hosts.find((x) => x.id === r.active)
+  const choose = h('select', { 'aria-label': 'The Car Thing shows', onchange: (e) => op({ op: 'use', id: e.target.value }) },
+    h('option', { value: '' }, `This computer (${r.name})`), ...r.hosts.map((x) => h('option', { value: x.id }, x.name)))
+  choose.value = r.active || ''
+  box.replaceChildren(
+    h('summary', {}, active ? `Other computers: the Car Thing shows ${active.name}` : 'Other computers'),
+    h('div', { className: 'cols' },
+      h('div', {},
+        h('h3', {}, 'The Car Thing on this computer shows'),
+        h('div', { className: 'row' }, choose, ...(active ? [button('Remove', () => op({ op: 'remove-host', id: active.id }))] : [])),
+        ...(active ? [h('p', { className: 'hint' }, r.online ? `Connected to ${active.name}. Design its buttons in the app on ${active.name}.` : `No connection to ${active.name} now.`)] : []),
+        h('h3', {}, 'Add a computer'),
+        ...(r.pairing && !r.pairing.error ? [
+          h('p', {}, r.pairing.code ? `Approve the connection on ${r.pairing.name}, if it shows this code:` : `Connecting to ${r.pairing.name}…`),
+          h('div', { className: 'row' }, h('span', { className: 'code' }, r.pairing.code || '…'), button('Cancel', () => op({ op: 'cancel' })))
+        ] : [
+          ...r.found.map((f) => h('div', { className: 'row' }, h('span', {}, `${f.name} (${f.address})`), button('Connect', () => pair(f.address)))),
+          h('div', { className: 'row' }, address, button('Connect', () => pair(address.value)), h('button', { onclick: search, disabled: searching }, searching ? 'Searching…' : 'Search')),
+          ...(r.pairing ? [h('p', { className: 'bad', role: 'alert' }, r.pairing.error)] : []),
+          h('p', { className: 'hint' }, 'Install this app on the other computer, and turn on "Allow other computers" there.')
+        ])),
+      h('div', {},
+        h('h3', {}, 'Control this computer from a different computer'),
+        h('label', {}, h('input', { type: 'checkbox', checked: r.allow, onchange: (e) => op({ op: 'allow', on: e.target.checked }) }), ' Allow other computers'),
+        ...(r.error ? [h('p', { className: 'bad', role: 'alert' }, r.error)] : []),
+        ...(r.allow ? [h('p', { className: 'hint' }, `${r.name}: ${r.addresses.join(' or ') || 'no network'}. New computers need your approval here.`)] : []),
+        ...(r.pending ? [
+          h('p', {}, `${r.pending.name} wants to control this computer. Approve it only if it shows the same code:`),
+          h('div', { className: 'row' }, h('span', { className: 'code' }, r.pending.code), button('Approve', () => op({ op: 'answer', ok: true, code: r.pending.code })), button('Reject', () => op({ op: 'answer', ok: false, code: r.pending.code })))
+        ] : []),
+        ...r.guests.map((g) => h('div', { className: 'row' }, h('span', {}, h('span', { className: 'dot' + (g.online ? ' on' : '') }, '● '), `${g.name}${g.online ? '' : ' (not connected)'}`), button('Remove', () => op({ op: 'remove-guest', id: g.id })))))))
+  if (focus) address.focus()
+}
+
 // ---- Car Thing connection (desktop app only)
 function deviceBar() {
   const bar = $('device-bar'); bar.hidden = false
@@ -399,6 +454,8 @@ function deviceBar() {
   const auto = h('input', { type: 'checkbox' })
   const restart = h('button', {}, 'Restart screen')
   const show = (d) => {
+    S.device = d
+    remoteView(d.remote, set)
     state.textContent = d.message
     state.style.setProperty('--c', { ready: '#4cd787', working: '#ffb02e', waiting: '#59616d' }[d.state] || '#ff6b5e')
     if (document.activeElement !== range) range.value = d.brightness

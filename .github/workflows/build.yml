@@ -41,8 +41,29 @@ jobs:
       - if: matrix.os == 'ubuntu-22.04'
         uses: actions/upload-artifact@v4
         with: { name: deb, path: dist-desktop/release/*.deb, compression-level: 0 }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/test-windows.mjs
+        timeout-minutes: 3
+      - run: npm run package:desktop
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item dist-desktop/release/*-setup.exe).FullName -ArgumentList '/S' -Wait
+          $dir = Split-Path (Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter carthing-control-panel.exe | Select-Object -First 1).FullName
+          & "$dir/resources/adb/adb.exe" version
+          "APP=$dir/carthing-control-panel.exe" >> $env:GITHUB_ENV
+      - run: node scripts/test-desktop.mjs "$env:APP"
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: dist-desktop/release/*-setup.exe, compression-level: 0 }
   release:
-    needs: [test, desktop]
+    needs: [test, desktop, windows]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -52,7 +73,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - uses: actions/download-artifact@v4
-        with: { name: deb, path: deb }
+        with: { path: packages, merge-multiple: true }
       - name: Set the repository address in the manifest
         run: |
           node -e "const f='deskthing/manifest.json',fs=require('fs'),m=JSON.parse(fs.readFileSync(f));m.repository=m.homepage='https://github.com/'+process.env.GITHUB_REPOSITORY;fs.writeFileSync(f,JSON.stringify(m,null,2))"
@@ -61,5 +82,5 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           tag="v$(node -p "require('./deskthing/manifest.json').version")"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Ubuntu: install the .deb file. It does not need DeskThing. Windows and macOS: install the zip file in DeskThing."
-          gh release upload "$tag" deb/*.deb dist/*.zip dist/latest.json --clobber
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Ubuntu: install the .deb file. Windows: run the setup file. They do not need DeskThing. macOS: install the zip file in DeskThing."
+          gh release upload "$tag" packages/* dist/*.zip dist/latest.json --clobber

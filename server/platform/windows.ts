@@ -16,16 +16,27 @@ export function windows(): Backend {
   const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file]
   const fast = new Helper('powershell.exe', args, 'The Windows helper')
   const slow = new Helper('powershell.exe', args, 'The Windows helper') // GPU counters are slow and must not block the dial
+  const music = new Helper('powershell.exe', args, 'The Windows helper')
   const flow = (t: string): object => (t.startsWith('app:') ? { app: t.slice(4) } : { flow: t === 'mic' ? 1 : 0 })
   let nvidia = true
+  let art = { key: '', url: '', tries: 0 }
   return {
     audio: () => fast.call('audio'),
     setVolume: (t, v) => fast.call('volume', { ...flow(t), value: v / 100 }),
     setMute: (t, m) => fast.call('mute', { ...flow(t), value: m ? 1 : 0 }),
     setOutput: (id) => fast.call('output', { id }),
     media: (cmd) => fast.call('keys', { vks: [VK_MEDIA[cmd]] }),
-    async nowPlaying() { return null },
-    async seek() { throw new Error('Seek works only on Linux now') },
+    async nowPlaying() {
+      const s = await music.call('song')
+      if (!s) { art = { key: '', url: '', tries: 0 }; return null }
+      const key = `${s.title}|${s.artist}|${s.album}`
+      if (art.key !== key) art = { key, url: '', tries: 0 }
+      // Some players give the picture a moment after the title.
+      if (!art.url && art.tries < 4) { art.tries++; art.url = (await music.call('art').catch(() => '')) || '' }
+      const n = (v: number): number | null => (v > 0 ? Math.round(v) : null)
+      return { title: s.title, artist: s.artist, album: s.album, playing: s.playing, position: n(s.duration) ? Math.max(0, Math.round(s.position)) : null, duration: n(s.duration), artUrl: art.url }
+    },
+    seek: (seconds) => music.call('seek', { seconds: Math.round(seconds) }),
     async hotkey(combo) {
       const { mods, key } = parseCombo(combo, false)
       await fast.call('keys', { vks: [...mods.map((m) => VK_MOD[m]), ...(key ? [KEYS[key][0]] : [])] })
@@ -36,7 +47,8 @@ export function windows(): Backend {
       const list: { n: string; i: string }[] = (await slow.call('programs')) || []
       return list.map((p) => ({ name: p.n, target: `shell:AppsFolder\\${p.i}` }))
     },
-    async programIcon() { return null },
+    async programIcon(target) { return (await slow.call('icon', { target })) || null },
+    launch: (target, name, args) => slow.call('launch', { target, name, args }),
     command: shell,
     lock: () => fast.call('lock'),
     sleep: () => fast.call('sleep'),
@@ -49,6 +61,6 @@ export function windows(): Backend {
     net: () => slow.call('net'),
     ram: osRam,
     async notes() { return [] },
-    dispose() { fast.dispose(); slow.dispose(); rmSync(dirname(file), { recursive: true, force: true }) }
+    dispose() { fast.dispose(); slow.dispose(); music.dispose(); rmSync(dirname(file), { recursive: true, force: true }) }
   }
 }

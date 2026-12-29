@@ -9,7 +9,7 @@ export type Step =
   | { type: 'hotkey'; keys: string }
   | { type: 'text'; text: string }
   | { type: 'open'; target: string }
-  | { type: 'launch'; target: string; name: string } // an installed program, from the list in the editor
+  | { type: 'launch'; target: string; name: string; args?: string } // an installed program, from the list in the editor
   | { type: 'command'; command: string }
   | { type: 'media'; cmd: MediaCmd }
   | { type: 'delay'; ms: number }
@@ -88,6 +88,25 @@ export interface DeviceStatus {
   brightness: number
   autostart: boolean
   version: string
+  remote: RemoteStatus
+}
+
+/** Other computers. A "host" shows its panel on the Car Thing of a "guest". */
+export interface RemoteStatus {
+  name: string
+  /** This computer is a host */
+  allow: boolean
+  addresses: string[]
+  error: string
+  pending: { name: string; code: string } | null
+  guests: { id: string; name: string; online: boolean }[]
+  /** This computer is a guest */
+  hosts: { id: string; name: string; address: string }[]
+  /** Computers in the network that allow connections */
+  found: { id: string; name: string; address: string }[]
+  active: string | null
+  online: boolean
+  pairing: { name: string; code: string; error: string } | null
 }
 
 export interface Program { name: string; target: string }

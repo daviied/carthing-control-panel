@@ -11,6 +11,8 @@ export interface Backend {
   hotkey(combo: string): Promise<void>
   text(text: string): Promise<void>
   open(target: string): Promise<void>
+  /** Starts an installed program with extra flags */
+  launch(target: string, name: string, args: string): Promise<void>
   /** Installed programs. Each target works with open(). */
   programs(): Promise<Program[]>
   /** Data URL (PNG or SVG), or null */

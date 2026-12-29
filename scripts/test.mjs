@@ -1,7 +1,7 @@
 // Starts the built server the same way as DeskThing (a worker thread) and checks it on this OS.
 // Run `npm run build` first. It does not press keys, lock, or sleep.
 import { Worker } from 'node:worker_threads'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
@@ -52,6 +52,16 @@ const programs = await (await call('GET', '/api/programs')).json()
 assert.ok(Array.isArray(programs), JSON.stringify(programs))
 if (process.platform !== 'linux') assert.ok(programs.length > 3, 'no programs found')
 ok(`programs: ${programs.length}, for example ${programs.slice(0, 3).map((p) => p.target).join(' | ')}`)
+
+if (process.platform === 'linux') {
+  const d = mkdtempSync(join(tmpdir(), 'cp-flags-'))
+  writeFileSync(join(d, 'show'), `#!/bin/sh\nfor a in "$@"; do printf '[%s]' "$a"; done > ${d}/out\n`, { mode: 0o755 })
+  writeFileSync(join(d, 'x.desktop'), `[Desktop Entry]\nType=Application\nName=Show\nExec="${d}/show" --own %U\n`)
+  const r = await (await call('POST', '/api/test', { type: 'launch', target: join(d, 'x.desktop'), name: 'Show', args: '--profile "My Work"' })).json()
+  assert.ok(r.message, r.error)
+  assert.equal(readFileSync(join(d, 'out'), 'utf8'), '[--own][--profile][My Work]')
+  ok('a program starts with flags')
+}
 
 cfg.pages[0].name = 'Renamed'
 cfg.pages[1].tiles = [
