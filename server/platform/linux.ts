@@ -1,10 +1,13 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { existsSync, readdirSync } from 'node:fs'
+import { accessSync, constants, existsSync, readdirSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { AudioState, Level } from '../../shared/types'
 import { KEYS, Mod, parseCombo } from '../../shared/keys'
 import { Backend } from './types'
-import { env, nvidiaGpu, osRam, pct, run, shell } from './run'
+import { Helper } from './helper'
+import { desktopPrograms, findIcon } from './linux-programs'
+import { textChords, UINPUT_PY } from './linux-keys'
+import { env, nvidiaGpu, osRam, pct, run, shell, userEnv } from './run'
 
 const pactl = (...args: string[]): Promise<string> => run('pactl', args)
 const list = async (kind: string): Promise<any[]> => JSON.parse((await pactl('-f', 'json', 'list', kind)) || '[]')
@@ -18,13 +21,17 @@ const appName = (i: any): string =>
 
 const has = (cmd: string): boolean => (env().PATH || '').split(':').some((d) => existsSync(`${d}/${cmd}`))
 const wayland = (): boolean => !!process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland'
+const uinputReady = (): boolean => {
+  try { accessSync('/dev/uinput', constants.W_OK); return has('python3') } catch { return false }
+}
 const X_MOD: Record<Mod, string> = { ctrl: 'ctrl', alt: 'alt', shift: 'shift', meta: 'super' }
 const EV_MOD: Record<Mod, number> = { ctrl: 29, alt: 56, shift: 42, meta: 125 }
 const WT_MOD: Record<Mod, string> = { ctrl: 'ctrl', alt: 'alt', shift: 'shift', meta: 'logo' }
-const typer = (): 'ydotool' | 'wtype' | 'xdotool' => {
-  const order = wayland() ? (['ydotool', 'wtype', 'xdotool'] as const) : (['xdotool', 'ydotool'] as const)
-  const tool = order.find(has)
-  if (!tool) throw new Error(`Install ${wayland() ? 'ydotool' : 'xdotool'} to send keys`)
+const typer = (): 'uinput' | 'wtype' | 'xdotool' => {
+  const usable = { uinput: uinputReady, wtype: () => wayland() && has('wtype'), xdotool: () => has('xdotool') && (!wayland() || !uinputReady()) }
+  const order = wayland() ? (['uinput', 'wtype', 'xdotool'] as const) : (['xdotool', 'uinput'] as const)
+  const tool = order.find((t) => usable[t]())
+  if (!tool) throw new Error('This computer cannot send keys yet. Run install-ubuntu.sh.')
   return tool
 }
 
@@ -36,6 +43,7 @@ async function eachInput(target: string, fn: (index: string) => Promise<unknown>
 }
 
 export function linux(): Backend {
+  const keyboard = new Helper('python3', ['-I', '-u', '-c', UINPUT_PY], 'The key helper')
   return {
     async audio(): Promise<AudioState> {
       const [sinks, sources, inputs, defSink, defSource] = await Promise.all([
@@ -77,26 +85,34 @@ export function linux(): Backend {
       const tool = typer()
       if (tool === 'xdotool') {
         await run('xdotool', ['key', '--clearmodifiers', [...mods.map((m) => X_MOD[m]), ...(key ? [KEYS[key][3]] : [])].join('+')])
-      } else if (tool === 'ydotool') {
-        const codes = [...mods.map((m) => EV_MOD[m]), ...(key ? [KEYS[key][2]] : [])]
-        await run('ydotool', ['key', ...codes.map((c) => `${c}:1`), ...codes.reverse().map((c) => `${c}:0`)])
+      } else if (tool === 'uinput') {
+        await keyboard.call('keys', { chords: [[...mods.map((m) => EV_MOD[m]), ...(key ? [KEYS[key][2]] : [])]] })
       } else {
         await run('wtype', [...mods.flatMap((m) => ['-M', WT_MOD[m]]), ...(key ? ['-k', KEYS[key][3]] : []), ...mods.flatMap((m) => ['-m', WT_MOD[m]])])
       }
     },
     async text(text) {
       const tool = typer()
+      if (tool === 'uinput') return void (await keyboard.call('keys', { chords: textChords(text) }))
       await run(tool, tool === 'wtype' ? ['--', text] : ['type', '--', text], 30000)
     },
     open: (target) => new Promise((resolve, reject) => {
-      // A program name runs directly. A URL, file, or folder opens in its default app.
-      const program = /^[\w.+-]+$/.test(target) && has(target)
-      const child = spawn(program ? target : 'xdg-open', program ? [] : [target], { detached: true, stdio: 'ignore', env: env() })
-      child.on('error', () => reject(new Error('xdg-open is not installed')))
+      // A .desktop file or a program name starts a program. A URL, file, or folder opens in its default app.
+      const desktop = /^\/.*\.desktop$/.test(target)
+      if (desktop && !existsSync(target)) return reject(new Error('This program is not installed now'))
+      const path = target.replace(/^~(?=\/|$)/, process.env.HOME || '~')
+      const [cmd, args] = desktop ? ['gio', ['launch', target]] : /^[\w.+-]+$/.test(target) && has(target) ? [target, []] : ['xdg-open', [path]]
+      const child = spawn(cmd as string, args as string[], { detached: true, stdio: 'ignore', env: userEnv() })
+      child.on('error', () => reject(new Error(`${cmd} is not installed`)))
       const timer = setTimeout(resolve, 1000)
       child.on('exit', (c) => { clearTimeout(timer); c ? reject(new Error(`Cannot open ${target}`)) : resolve() })
       child.unref()
     }),
+    programs: async () => (await desktopPrograms()).map(({ name, target }) => ({ name, target })),
+    async programIcon(target) {
+      const p = (await desktopPrograms()).find((x) => x.target === target)
+      return p ? findIcon(p.icon) : null
+    },
     command: shell,
     async lock() { await run('loginctl', ['lock-session']) },
     async sleep() { await run('systemctl', ['suspend']) },
@@ -105,7 +121,11 @@ export function linux(): Backend {
       const tools: [string, string[]][] = [
         ['spectacle', ['-b', '-n', '-f', '-o', file]], ['gnome-screenshot', ['-f', file]], ...(wayland() ? [['grim', [file]] as [string, string[]]] : [['scrot', [file]] as [string, string[]]])
       ]
-      for (const [cmd, args] of tools) if (has(cmd)) { await run('mkdir', ['-p', `${process.env.HOME}/Pictures`]); await run(cmd, args); return }
+      await run('mkdir', ['-p', `${process.env.HOME}/Pictures`])
+      for (const [cmd, args] of tools) {
+        if (!has(cmd)) continue
+        try { await run(cmd, args); if (existsSync(file)) return } catch { /* try the next tool */ }
+      }
       await run('gdbus', ['call', '--session', '--dest', 'org.freedesktop.portal.Desktop', '--object-path', '/org/freedesktop/portal/desktop',
         '--method', 'org.freedesktop.portal.Screenshot.Screenshot', '', '{}'])
     },
@@ -141,11 +161,11 @@ export function linux(): Backend {
     ram: osRam,
     async notes() {
       const n: string[] = []
-      if (!has('pactl')) n.push('Install pulseaudio-utils for volume control.')
-      if (!has('playerctl')) n.push('Install playerctl for media buttons.')
-      try { typer() } catch (e) { n.push(`${(e as Error).message}.`) }
+      if (!has('pactl')) n.push('Volume control needs pulseaudio-utils. Run install-ubuntu.sh.')
+      if (!has('playerctl')) n.push('Media buttons need playerctl. Run install-ubuntu.sh.')
+      try { typer() } catch (e) { n.push((e as Error).message) }
       return n
     },
-    dispose() {}
+    dispose() { keyboard.dispose() }
   }
 }

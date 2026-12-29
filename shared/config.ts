@@ -12,6 +12,7 @@ function cleanStep(s: any): Step | null {
     case 'hotkey': return { type: 'hotkey', keys: str(s.keys, 100) }
     case 'text': return { type: 'text', text: str(s.text) }
     case 'open': return { type: 'open', target: str(s.target) }
+    case 'launch': return { type: 'launch', target: str(s.target), name: str(s.name, 200) }
     case 'command': return { type: 'command', command: str(s.command, 8000) }
     case 'media': return { type: 'media', cmd: oneOf(s.cmd, MEDIA) }
     case 'delay': return { type: 'delay', ms: int(s.ms, 0, 30000, 200) }
@@ -53,7 +54,8 @@ export function cleanConfig(raw: any): Config {
       used.add(slot)
       tiles.push({
         id: uid(t.id), slot, label: str(t.label, 60), icon: str(t.icon, 40) || 'square',
-        color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : COLORS[0], ...(t.confirm ? { confirm: true } : {}), action
+        color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : COLORS[0], ...(t.confirm ? { confirm: true } : {}),
+        ...(typeof t.image === 'string' && t.image.length < 80000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.image) ? { image: t.image } : {}), action
       })
     }
     return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: p?.kind === 'mixer' ? 'mixer' : 'grid', tiles }

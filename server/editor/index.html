@@ -53,6 +53,11 @@ textarea { resize: vertical; min-height: 64px; font-family: ui-monospace, Consol
 .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; max-height: 172px; overflow: auto; margin-top: 7px; }
 .icons button { padding: 7px; background: none; border-color: transparent; height: 38px; }
 .icons button.on { background: var(--hot); color: #0c0e11; }
+div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); font-size: 13px; }
+.programs { max-height: 210px; overflow: auto; margin-top: 6px; background: var(--bg); border-radius: 8px; padding: 4px; color: var(--dim); }
+.programs button { display: block; width: 100%; text-align: left; background: none; border-color: transparent; padding: 6px 9px; color: #e8eaed; }
+.programs button.on { background: var(--hot); color: #0c0e11; }
+.slot i img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .step { background: var(--bg); border-radius: 10px; padding: 10px; margin-top: 8px; }
 .step .row { margin-top: 0; flex-wrap: nowrap; }
 .step .row select { margin: 0; }
@@ -105,10 +110,12 @@ const uid = () => Math.random().toString(36).slice(2, 10)
 
 let S, cfg, page = 0, sel = null, undo = [], timer, last
 const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.icons[n] || S.icons.square}</svg>`
+const tileIcon = (t) => t.image ? h('i', {}, h('img', { src: t.image, alt: '' })) : icon(t.icon, t.color)
 const icon = (n, color) => { const i = h('i', { style: { color: color || '' } }); i.innerHTML = svg(n); return i }
 
 const TYPES = {
-  open: ['Open an app, site, or file', { target: '' }, 'app-window', 'Open'],
+  launch: ['Launch a program', { target: '', name: '' }, 'rocket', 'Program'],
+  open: ['Open a website, file, or folder', { target: '' }, 'globe', 'Open'],
   hotkey: ['Keyboard shortcut', { keys: '' }, 'keyboard', 'Shortcut'],
   macro: ['Macro (many steps)', { steps: [] }, 'zap', 'Macro'],
   text: ['Type text', { text: '' }, 'type', 'Type text'],
@@ -122,7 +129,7 @@ const TYPES = {
   nowplaying: ['Now playing', {}, 'music', 'Now playing'],
   delay: ['Wait', { ms: 500 }]
 }
-const STEPS = ['hotkey', 'text', 'open', 'command', 'media', 'delay']
+const STEPS = ['hotkey', 'text', 'launch', 'open', 'command', 'media', 'delay']
 const CHOICES = {
   media: ['cmd', 'Control', { playpause: ['Play / pause', 'play'], next: ['Next', 'skip-forward'], prev: ['Previous', 'skip-back'], stop: ['Stop', 'square'] }],
   system: ['cmd', 'Function', { lock: ['Lock', 'lock'], sleep: ['Sleep', 'moon'], screenshot: ['Screenshot', 'camera'] }],
@@ -188,7 +195,7 @@ function drawPanel() {
   g.replaceChildren(...Array.from({ length: S.slots }, (_, slot) => {
     const t = cur().tiles.find((x) => x.slot === slot)
     const b = t
-      ? h('button', { className: 'slot' + (t.id === sel ? ' on' : ''), draggable: true, onclick: () => { sel = t.id; draw() } }, icon(t.icon, t.color), h('span', {}, t.label))
+      ? h('button', { className: 'slot' + (t.id === sel ? ' on' : ''), draggable: true, onclick: () => { sel = t.id; draw() } }, tileIcon(t), h('span', {}, t.label))
       : h('button', { className: 'slot none', 'aria-label': 'Add a button', onclick: () => add(slot) }, icon('plus'))
     if (t) b.ondragstart = (e) => { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move' }
     b.ondragover = (e) => { e.preventDefault(); b.classList.add('over') }
@@ -205,8 +212,8 @@ function drawPanel() {
   }))
 }
 function add(slot) {
-  const [, d, ic, label] = TYPES.open
-  const t = { id: uid(), slot, label, icon: ic, color: S.colors[0], action: { type: 'open', ...d } }
+  const [, d, ic, label] = TYPES.launch
+  const t = { id: uid(), slot, label, icon: ic, color: S.colors[0], action: { type: 'launch', ...d } }
   cur().tiles.push(t); sel = t.id; draw(); changed(false)
 }
 function addPage() {
@@ -260,7 +267,41 @@ function hotkeyInput(a, redraw) {
   }
   return h('div', { className: 'row', style: { marginTop: '5px', flexWrap: 'nowrap' } }, input, rec)
 }
-function actionFields(a, onpick = () => {}) {
+let programs // loaded one time, then kept
+function programPicker(a, onprogram) {
+  const list = h('div', { className: 'programs' })
+  const now = h('small', {}, a.name ? 'Selected: ' + a.name : 'No program is selected')
+  const show = (q = '') => {
+    const hits = programs.filter((p) => p.name.toLowerCase().includes(q))
+    list.replaceChildren(...hits.map((p) => h('button', { type: 'button', className: p.target === a.target ? 'on' : '', onclick: () => {
+      a.target = p.target; a.name = p.name; now.textContent = 'Selected: ' + p.name
+      show(q); onprogram(p); changed()
+    } }, p.name)))
+    if (!hits.length) list.textContent = 'No program found'
+  }
+  const search = h('input', { type: 'search', placeholder: 'Search programs', 'aria-label': 'Search programs', oninput: (e) => programs && show(e.target.value.trim().toLowerCase()) })
+  if (programs) show()
+  else {
+    list.textContent = 'Loading…'
+    api('GET', 'programs').then((p) => { programs = p; show(search.value.trim().toLowerCase()) }, (e) => { list.textContent = e.message })
+  }
+  return h('div', { className: 'f' }, h('b', {}, 'Program'), now, search, list)
+}
+// Every image becomes a small PNG, because the Car Thing browser is old and the config must stay small.
+const toPng = (src) => new Promise((resolve, reject) => {
+  const img = new Image()
+  img.onload = () => {
+    const c = h('canvas', { width: 96, height: 96 })
+    const w = img.naturalWidth || 96, ht = img.naturalHeight || 96, k = 96 / Math.max(w, ht)
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'
+    g.drawImage(img, (96 - w * k) / 2, (96 - ht * k) / 2, w * k, ht * k)
+    resolve(c.toDataURL('image/png'))
+  }
+  img.onerror = () => reject(new Error('This file is not an image'))
+  img.src = src
+})
+
+function actionFields(a, onpick = () => {}, onprogram = () => {}) {
   const text = (k, tag, props) => h(tag, { value: a[k], spellcheck: false, ...props, oninput: (e) => { a[k] = e.target.value; changed(false) } })
   if (CHOICES[a.type]) {
     const [k, label, opts] = CHOICES[a.type]
@@ -268,7 +309,8 @@ function actionFields(a, onpick = () => {}) {
   }
   const apps = S.audio.apps.map((x) => ['app:' + x.name, x.name])
   switch (a.type) {
-    case 'open': return [field('Target', text('target', 'input', { placeholder: { win32: 'https://… or C:\\Program Files\\App\\app.exe', darwin: 'https://… or Safari or ~/Documents' }[S.platform] || 'https://… or firefox or /home/me/Documents' }), 'A web address, app, file, or folder')]
+    case 'launch': return [programPicker(a, onprogram)]
+    case 'open': return [field('Target', text('target', 'input', { placeholder: { win32: 'https://… or C:\\Program Files\\App\\app.exe', darwin: 'https://… or Safari or ~/Documents' }[S.platform] || 'https://… or firefox or /home/me/Documents' }), 'A web address, file, folder, or program name')]
     case 'hotkey': return [field('Shortcut', hotkeyInput(a), 'Use "mod" for Ctrl on Windows and Linux, and Cmd on macOS')]
     case 'text': return [field('Text', text('text', 'textarea'), 'Do not store passwords here. The config file is plain text.')]
     case 'command': return [field('Command', text('command', 'textarea'), S.platform === 'win32' ? 'Runs in cmd.exe with your user rights' : 'Runs in /bin/sh with your user rights')]
@@ -298,21 +340,43 @@ function drawSide() {
   }
   const icons = h('div', { className: 'icons' })
   const drawIcons = (q = '') => icons.replaceChildren(...Object.keys(S.icons).filter((n) => n.includes(q)).map((n) => {
-    const b = h('button', { title: n, 'aria-label': n, className: n === t.icon ? 'on' : '', onclick: () => { t.icon = n; drawIcons(q); changed() } }); b.innerHTML = svg(n); return b
+    const b = h('button', { title: n, 'aria-label': n, className: n === t.icon ? 'on' : '', onclick: () => { t.icon = n; delete t.image; drawImage(); drawIcons(q); changed() } }); b.innerHTML = svg(n); return b
   }))
   drawIcons()
+  const imageRow = h('div', { className: 'row' })
+  const drawImage = () => imageRow.replaceChildren(
+    t.image ? h('img', { src: t.image, alt: 'Button image', width: 34, height: 34 }) : '',
+    h('button', { type: 'button', onclick: () => {
+      const f = h('input', { type: 'file', accept: 'image/*' })
+      f.onchange = async () => {
+        const url = URL.createObjectURL(f.files[0])
+        try { t.image = await toPng(url); drawImage(); changed() } catch (e) { msg.className = 'bad'; msg.textContent = e.message }
+        URL.revokeObjectURL(url)
+      }
+      f.click()
+    } }, 'Use an image'),
+    t.image ? h('button', { type: 'button', onclick: () => { delete t.image; drawImage(); changed() } }, 'Remove image') : '')
+  drawImage()
   const msg = h('p', { id: 'msg', role: 'status' })
   const noTest = ['volume', 'monitor', 'nowplaying'].includes(t.action.type)
   side.replaceChildren(
     h('h2', {}, 'Button'),
     field('Function', select(t.action.type, Object.entries(TYPES).filter(([k]) => k !== 'delay').map(([k, v]) => [k, v[0]]), (v) => {
+      if (t.action.type === 'launch') delete t.image
       t.action = { type: v, ...structuredClone(TYPES[v][1]) }; auto(TYPES[v][3], TYPES[v][2], true); draw(); changed(false)
     })),
-    ...actionFields(t.action, auto),
+    ...actionFields(t.action, auto, async (p) => {
+      t.label = labelInput.value = p.name.slice(0, 60)
+      const { icon: src } = await api('GET', 'program-icon?target=' + encodeURIComponent(p.target)).catch(() => ({}))
+      if (t.action.target !== p.target) return
+      if (src) t.image = await toPng(src).catch(() => undefined)
+      else delete t.image
+      drawImage(); changed()
+    }),
     field('Name', labelInput),
     h('div', { className: 'f', style: { marginTop: '13px', fontWeight: 600 } }, 'Color'),
     h('div', { className: 'colors' }, S.colors.map((c) => h('button', { style: { background: c }, className: c === t.color ? 'on' : '', 'aria-label': 'Color ' + c, onclick: () => { t.color = c; draw(); changed(false) } }))),
-    field('Icon', h('input', { placeholder: 'Search icons', oninput: (e) => drawIcons(e.target.value.trim().toLowerCase()) })), icons,
+    field('Icon', h('input', { placeholder: 'Search icons', oninput: (e) => drawIcons(e.target.value.trim().toLowerCase()) })), icons, imageRow,
     noTest ? '' : h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: !!t.confirm, onchange: (e) => { t.confirm = e.target.checked; changed(false) } }), 'Tap twice to run'),
     h('div', { className: 'row' },
       noTest ? '' : h('button', { className: 'main', onclick: async () => {

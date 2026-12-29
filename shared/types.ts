@@ -9,6 +9,7 @@ export type Step =
   | { type: 'hotkey'; keys: string }
   | { type: 'text'; text: string }
   | { type: 'open'; target: string }
+  | { type: 'launch'; target: string; name: string } // an installed program, from the list in the editor
   | { type: 'command'; command: string }
   | { type: 'media'; cmd: MediaCmd }
   | { type: 'delay'; ms: number }
@@ -28,6 +29,8 @@ export interface Tile {
   slot: number
   label: string
   icon: string
+  /** PNG data URL. Replaces the icon. */
+  image?: string
   color: string
   confirm?: boolean
   action: Action
@@ -67,6 +70,8 @@ export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
   sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null }
 }
+
+export interface Program { name: string; target: string }
 
 export const SLOTS = 12
 export const MAX_PAGES = 4

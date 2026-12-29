@@ -1,4 +1,6 @@
 import { Server } from 'node:http'
+import { writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { createDeskThing } from '@deskthing/server'
 import { DESKTHING_EVENTS } from '@deskthing/types'
 import { createBackend } from './platform'
@@ -43,7 +45,7 @@ async function start(): Promise<void> {
     setTimeout(() => { queued = false; if (panel) send('cp-state', panel.state) }, 40)
   })
   const action = (id: string, name: string, description: string, icon?: string): void =>
-    DeskThing.registerAction({ id, name, description, version: '1.0.0', enabled: true, ...(icon ? { icon } : {}) })
+    DeskThing.registerAction({ id, name, description, version: '1.1.0', enabled: true, ...(icon ? { icon } : {}) })
   action('cp-volume-up', 'Computer volume up', 'Turns up the volume of the computer')
   action('cp-volume-down', 'Computer volume down', 'Turns down the volume of the computer')
   action('cp-mute', 'Computer mute', 'Mutes the computer')
@@ -51,6 +53,8 @@ async function start(): Promise<void> {
   action('cp-editor', 'Open panel editor', 'Opens the Control Panel editor on the computer')
   try {
     editor = await startEditor(store, panel, () => send('cp-config', store!.config))
+    // The desktop shortcut reads this file, because the port can change.
+    writeFileSync(join(dirname(store.file), 'editor-url'), editor.url + '\n')
     console.log(`Control Panel editor: ${editor.url}`)
   } catch (e) { console.error('The editor cannot start:', (e as Error).message) }
 }

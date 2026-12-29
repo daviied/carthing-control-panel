@@ -234,7 +234,11 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'output' { [Panel.Audio]::SetOutput($q.id) }
       'keys' { [Panel.Keys]::Press([int[]]@($q.vks)) }
       'type' { [Panel.Keys]::Type([string]$q.text) }
-      'open' { Start-Process -FilePath ([Environment]::ExpandEnvironmentVariables($q.target)) }
+      'open' {
+        if ($q.target -like 'shell:*') { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $q.target + '"') }
+        else { Start-Process -FilePath ([Environment]::ExpandEnvironmentVariables($q.target)) }
+      }
+      'programs' { $r = @(Get-StartApps | ForEach-Object { @{ n = $_.Name; i = $_.AppID } }) }
       'lock' { [void][Panel.Keys]::LockWorkStation() }
       'sleep' { Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false) }
       'gpu' {

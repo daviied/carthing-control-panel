@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises'
 import { AudioState } from '../../shared/types'
 import { KEYS, Mod, parseCombo } from '../../shared/keys'
 import { Backend } from './types'
@@ -65,6 +66,13 @@ export function mac(): Backend {
       const path = target.replace(/^~(?=\/)/, process.env.HOME || '~')
       await run('open', isApp ? ['-a', target] : [path])
     },
+    async programs() {
+      const dirs = ['/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities', `${process.env.HOME}/Applications`]
+      const lists = await Promise.all(dirs.map(async (d) =>
+        (await readdir(d).catch(() => [] as string[])).filter((f) => f.endsWith('.app')).map((f) => ({ name: f.slice(0, -4), target: `${d}/${f}` }))))
+      return lists.flat()
+    },
+    async programIcon() { return null },
     command: shell,
     async lock() { await osa('tell application "System Events" to key code 12 using {control down, command down}') },
     async sleep() { await run('pmset', ['sleepnow']) },

@@ -59,7 +59,13 @@ function buildTile(t: Tile): HTMLElement {
   b.style.gridColumn = String((t.slot % 4) + 1)
   b.style.gridRow = String(Math.floor(t.slot / 4) + 1)
   const top = el('div', 'top')
-  const icon = el('div', 'icon', iconSvg(t.icon))
+  const icon = el('div', 'icon', t.image ? '' : iconSvg(t.icon))
+  if (t.image) {
+    const img = el('img') as HTMLImageElement
+    img.src = t.image
+    icon.appendChild(img)
+    icon.classList.add('image')
+  }
   const label = el('div', 'label')
   label.textContent = t.label
   top.appendChild(icon)

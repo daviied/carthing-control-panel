@@ -20,7 +20,7 @@ const ICON = icon.replace('viewBox="0 0 24 24"', 'viewBox="-6 -6 36 36" width="5
 const body = (req: IncomingMessage): Promise<any> => new Promise((resolve, reject) => {
   let s = ''
   req.setEncoding('utf8')
-  req.on('data', (d) => { s += d; if (s.length > 2e6) { reject(new Error('Too large')); req.destroy() } })
+  req.on('data', (d) => { s += d; if (s.length > 8e6) { reject(new Error('Too large')); req.destroy() } })
   req.on('end', () => { try { resolve(JSON.parse(s)) } catch { reject(new Error('Bad JSON')) } })
 })
 
@@ -50,6 +50,14 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
           panel.backend.audio().catch(() => panel.state.audio), panel.backend.notes().catch(() => [])
         ])
         return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS) })
+      }
+      if (route === 'GET /api/programs') {
+        const list = await panel.backend.programs()
+        return json(200, list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })))
+      }
+      if (route === 'GET /api/program-icon') {
+        const target = new URL(req.url!, 'http://localhost').searchParams.get('target') || ''
+        return json(200, { icon: await panel.backend.programIcon(target) })
       }
       if (route === 'PUT /api/config') { const c = store.save(await body(req)); onChange(); return json(200, c) }
       if (route === 'POST /api/reset') { const c = store.save(defaultConfig()); onChange(); return json(200, c) }

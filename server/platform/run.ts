@@ -19,12 +19,18 @@ export function run(cmd: string, args: string[], timeout = 8000): Promise<string
   })
 }
 
+/** Environment for programs that the user sees. They keep the language of the user. */
+export const userEnv = (): NodeJS.ProcessEnv => {
+  const e = env()
+  if (process.env.LC_ALL) e.LC_ALL = process.env.LC_ALL
+  else delete e.LC_ALL
+  return e
+}
+
 /** Runs a user command in the shell. Fails only if the command stops with an error in the first second. */
 export function shell(command: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const e = env()
-    delete e.LC_ALL
-    const child = spawn(command, { shell: true, detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true, env: e })
+    const child = spawn(command, { shell: true, detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true, env: userEnv() })
     const timer = setTimeout(resolve, 1000)
     child.on('error', (err) => { clearTimeout(timer); reject(err) })
     child.on('exit', (code) => {

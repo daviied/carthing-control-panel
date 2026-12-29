@@ -2,14 +2,27 @@
 
 A DeskThing app. It makes the Spotify Car Thing a USB control panel for Windows, macOS, or Linux.
 
-## Install
-1. Get `controlpanel-v1.0.0.zip`. Do not extract it.
-2. In DeskThing, open the downloads page and install the zip file.
-3. Start **Control Panel** and open it on the Car Thing.
-4. Tap the gear on the Car Thing. The editor opens on your computer (`http://localhost:8899`).
+## Install on Ubuntu
+1. Install DeskThing and start it one time. Then quit it.
+2. Get `install-ubuntu.sh` from the release and run it:
+   ```
+   bash install-ubuntu.sh
+   ```
+3. Start DeskThing, then open **Control Panel Editor** from the app menu.
 
-If port 8899 is in use, the app uses the next free port. The gear always opens the correct address.
-You can install the editor as an app from the browser menu.
+The script installs the app in DeskThing, the tools for all features, and the permissions for keys and for the Car Thing. It adds two udev rules: `/etc/udev/rules.d/60-control-panel-keys.rules` and `60-car-thing.rules`. The first rule lets programs of the logged-in user send keys. Delete the file to remove this permission.
+
+## Install on Windows and macOS
+1. Get `controlpanel-v1.1.0.zip`. Do not extract it.
+2. In DeskThing, open Downloads > Add App > Upload Local File and select the zip file.
+3. Click **Initialize App**.
+4. Tap the gear on the Car Thing to open the editor on your computer.
+
+## Design the screen on your computer
+The editor shows the same screen as the Car Thing. Changes go to the Car Thing immediately.
+- Click an empty space to add a button. The first function is **Launch a program**: select a program from the list. On Ubuntu, the button gets the icon of the program.
+- Drag a button to move it. Set its name, color, icon, or your own image.
+- You can also open the editor from the gear on the Car Thing, or at `http://localhost:8899`. If the port is in use, the app uses the next free port.
 
 ## Controls
 | Control | Function |
@@ -25,11 +38,11 @@ DeskThing also gets actions for volume, mute, microphone mute, and the editor. Y
 ## What each system supports
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Main volume, mic mute | Yes | Yes | `pulseaudio-utils` |
+| Main volume, mic mute | Yes | Yes | Install script |
 | Volume for each app | Yes | No | Yes |
 | Change audio output | Yes | `brew install switchaudio-osx` | Yes |
-| Media keys | Yes | Accessibility permission | `playerctl` |
-| Shortcuts and text | Yes | Accessibility permission | `xdotool` (X11), `ydotool` or `wtype` (Wayland) |
+| Media keys | Yes | Accessibility permission | Install script |
+| Shortcuts and text | Yes | Accessibility permission | Install script. Text: US keyboard layout only on Wayland |
 | Screenshot | Yes | Screen Recording permission | Yes |
 | GPU load | Yes | Yes | NVIDIA, AMD |
 | CPU temperature | No | No | Yes |
@@ -45,7 +58,7 @@ Windows does not let a normal app send keys to a window that runs as administrat
 ## Build
 ```
 npm install
-npm run build   # dist/controlpanel-v1.0.0.zip
+npm run build   # dist/controlpanel-v1.1.0.zip
 npm test
 ```
 A push to `main` on GitHub tests all three systems and publishes the zip file as a release.

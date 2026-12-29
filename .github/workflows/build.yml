@@ -17,6 +17,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - if: runner.os == 'Linux'
+        run: bash scripts/test-ubuntu.sh
   release:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -35,5 +37,5 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           tag="v$(node -p "require('./deskthing/manifest.json').version")"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Install the zip file in DeskThing."
-          gh release upload "$tag" dist/*.zip dist/latest.json --clobber
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Ubuntu: run install-ubuntu.sh. Other systems: install the zip file in DeskThing."
+          gh release upload "$tag" dist/*.zip dist/install-ubuntu.sh dist/latest.json --clobber

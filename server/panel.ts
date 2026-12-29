@@ -123,6 +123,7 @@ export class Panel {
       case 'hotkey': return b.hotkey(a.keys)
       case 'text': return b.text(a.text)
       case 'open': if (!a.target.trim()) throw new Error('Nothing to open. Set a target in the editor.'); return b.open(a.target.trim())
+      case 'launch': if (!a.target) throw new Error('No program is set. Select one in the editor.'); await b.open(a.target); return `Opening ${a.name || 'program'}`
       case 'command': if (!a.command.trim()) throw new Error('No command is set'); return b.command(a.command)
       case 'delay': return wait(a.ms)
       case 'macro': for (const s of a.steps) { await this.runAction(s) } return

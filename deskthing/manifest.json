@@ -3,7 +3,7 @@
   "isWebApp": true,
   "requires": [],
   "label": "Control Panel",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Buttons, volume, and system monitor for your computer",
   "author": "",
   "platforms": ["windows", "mac", "linux"],

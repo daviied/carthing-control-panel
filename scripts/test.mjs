@@ -48,6 +48,11 @@ const evil = await new Promise((r) => http.get(url + '/', { headers: { host: 'ev
 assert.equal(evil, 403)
 ok('other web pages are blocked')
 
+const programs = await (await call('GET', '/api/programs')).json()
+assert.ok(Array.isArray(programs), JSON.stringify(programs))
+if (process.platform !== 'linux') assert.ok(programs.length > 3, 'no programs found')
+ok(`programs: ${programs.length}, for example ${programs.slice(0, 3).map((p) => p.target).join(' | ')}`)
+
 cfg.pages[0].name = 'Renamed'
 cfg.pages[1].tiles = [
   { id: 'bad', slot: 0, label: 'Bad', icon: 'x', color: '#ffffff', action: { type: 'command', command: 'exit 3' } },

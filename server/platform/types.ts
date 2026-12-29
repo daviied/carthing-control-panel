@@ -1,4 +1,4 @@
-import { AudioState, MediaCmd, SysState, Target } from '../../shared/types'
+import { AudioState, MediaCmd, Program, SysState, Target } from '../../shared/types'
 
 export interface Backend {
   audio(): Promise<AudioState>
@@ -9,6 +9,10 @@ export interface Backend {
   hotkey(combo: string): Promise<void>
   text(text: string): Promise<void>
   open(target: string): Promise<void>
+  /** Installed programs. Each target works with open(). */
+  programs(): Promise<Program[]>
+  /** Data URL (PNG or SVG), or null */
+  programIcon(target: string): Promise<string | null>
   command(command: string): Promise<void>
   lock(): Promise<void>
   sleep(): Promise<void>
