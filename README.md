@@ -56,7 +56,7 @@ The app looks for a new version at the start and then each 6 hours. Open **Updat
 - **Ubuntu** downloads an update automatically and tells you. Click the message and type your password to install it.
 - Turn off **Update automatically** to decide each time.
 
-This repository is private, so the app needs a GitHub key on each computer. The **Updates** section shows how to make one: a fine-grained token, only for this repository, with read-only **Contents**. The key stays on the computer. If the repository is public, no key is necessary. The app checks the SHA-256 of each download before it installs it.
+The app reads the releases of this repository, and no key is necessary while it is public. If it is private, the **Updates** section asks for a GitHub key and shows how to make one: a fine-grained token, only for this repository, with read-only **Contents**. The app checks the SHA-256 of each download before it installs it.
 
 ## Button settings
 The display and the actions of a button are separate. For example, a button can show the CPU load and open a website.
