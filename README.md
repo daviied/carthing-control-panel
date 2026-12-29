@@ -73,10 +73,11 @@ Buttons from older versions convert automatically. A copy of the old config is i
 | Control | Function |
 |---|---|
 | Top buttons 1 to 4 | Select a page |
-| Dial | Change the volume |
-| Dial press | Mute |
+| Dial | Change the main volume. On a mixer page: change the selected volume |
+| Dial press | Mute the same volume |
 | Hold a button | Its Hold actions |
-| Tap a volume button | Move the dial to that volume. Tap again to go back to the main volume |
+| Tap a volume on a mixer page | The dial controls it until you tap it again or leave the page |
+| Tap a volume button on a different page | Open the mixer page with this volume selected |
 | Fifth top button | Desktop app: music screen. DeskThing: its settings |
 | Dial press on the music screen | Play or pause |
 | Back button | Desktop app: close the music screen, or go to page 1 |

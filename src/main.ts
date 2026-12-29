@@ -15,7 +15,7 @@ let songAt = 0 // when the position was correct
 let art = ''
 let showMusic = false
 let page = 0
-let dial: Target = 'master'
+let dial: Target = 'master' // different only on a mixer page
 let asking: string | null = null
 let updaters: (() => void)[] = []
 let mixerKey = ''
@@ -94,7 +94,7 @@ function buildTile(t: Tile, mixer: boolean): HTMLElement {
     b.classList.toggle('active', v.fill)
     b.classList.toggle('off', v.off)
     b.classList.toggle('ask', ask)
-    b.classList.toggle('target', !!dialTarget && dial === dialTarget)
+    b.classList.toggle('target', mixer && dial === dialTarget)
     if (cover) {
       const src = song ? art : ''
       if (cover.getAttribute('src') !== src) { cover.setAttribute('src', src); cover.style.display = src ? '' : 'none' }
@@ -176,6 +176,7 @@ function render(): void {
 
   if (showMusic) { buildMusic(grid); return update() }
   const p = config.pages[page]
+  if (p.kind !== 'mixer') dial = 'master'
   mixerKey = mixerSignature()
   const tiles = p.kind === 'mixer' ? mixerTiles() : p.tiles
   tiles.forEach((t) => grid.appendChild(buildTile(t, p.kind === 'mixer')))
@@ -198,6 +199,7 @@ function update(): void {
 function setMusic(on: boolean): void {
   if (!config || showMusic === on) return
   showMusic = on
+  dial = 'master'
   render()
 }
 
@@ -257,6 +259,7 @@ function go(i: number): void {
   if (!config || !config.pages[i] || (i === page && !showMusic)) return
   page = i
   showMusic = false
+  dial = 'master'
   asking = null
   render()
 }
@@ -326,7 +329,13 @@ link.on('cp-state', (d) => {
 link.on('cp-do', ({ action: a, to }: ScreenAction) => {
   if (!config || (to && to !== me)) return
   if (a.type === 'music') { if (link.standalone) setMusic(true) }
-  else if (a.type === 'dial') selectDial(a.target)
+  else if (a.type === 'dial') {
+    const i = config.pages.map((p) => p.kind).indexOf('mixer')
+    if (i < 0) return toast('Add a mixer page in the editor first', true)
+    go(i)
+    if (levelOf(state.audio, a.target)) { dial = a.target; update() }
+    else toast(`${targetName(a.target)} does not play audio`, true)
+  }
   else {
     const n = config.pages.length, i = a.page === 'next' ? (page + 1) % n : a.page === 'prev' ? (page + n - 1) % n : config.pages.map((p) => p.id).indexOf(a.page)
     if (i < 0) toast('This page does not exist now', true)

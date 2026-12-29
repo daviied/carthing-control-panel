@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { UpdateStatus } from '../shared/types'
@@ -150,7 +150,7 @@ export class Updater {
         // The app starts again after the installer, also if the installer fails. The paths are in variables, so cmd does not read their characters.
         return this.o.quit(() => {
           spawn('cmd.exe', ['/d', '/s', '/c', '"start "" /wait "%CP_SETUP%" /S --updated & start "" "%CP_APP%" --updated"'], {
-            detached: true, stdio: 'ignore', windowsVerbatimArguments: true, env: { ...process.env, CP_SETUP: file, CP_APP: process.execPath }
+            detached: true, stdio: 'ignore', windowsVerbatimArguments: true, env: { ...process.env, CP_SETUP: file, CP_APP: normalize(process.execPath) }
           }).unref()
         })
       }
