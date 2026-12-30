@@ -63,6 +63,35 @@ svg { display: block; width: 100%; height: 100%; }
 .tile .icon.image { width: 60px; height: 60px; }
 .tile .icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
+/* Price chart of a button */
+.tile .graph { position: absolute; left: 0; bottom: 0; width: 100%; height: 62%; opacity: .3; }
+.tile .top { position: relative; }
+.tile .graph polyline { fill: none; stroke: var(--c); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.tile.active .graph polyline { stroke: #0c0e11; }
+
+/* Cameras */
+.cams, .cam { grid-column: 1 / 5; grid-row: 1 / 4; min-width: 0; min-height: 0; }
+.cams { display: grid; grid-gap: 8px; }
+.cam { display: flex; }
+.cam-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cam-pic { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 12px; background: #191d23; overflow: hidden; }
+.cam-pic img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.cam .cam-pic img { object-fit: contain; background: #000; }
+.cam-pic.old img { opacity: .35; }
+.cam-pic p { position: absolute; top: 50%; left: 12px; right: 12px; transform: translateY(-50%); text-align: center; font-size: 18px; font-weight: 600; }
+.cam-pic span { position: absolute; left: 0; bottom: 0; max-width: 100%; padding: 5px 12px; border-radius: 0 12px 0 0; background: rgba(12, 14, 17, .78); font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cam-back { position: absolute; top: 8px; left: 8px; width: 60px; height: 60px; padding: 15px; border-radius: 50%; background: rgba(12, 14, 17, .78); }
+.cam-keys { flex: none; width: 204px; padding-left: 12px; display: flex; flex-direction: column; justify-content: space-between; }
+.pad { display: grid; grid-template-columns: repeat(3, 60px); grid-template-rows: repeat(3, 84px); grid-gap: 6px; }
+.pad > div, .zoom > div { display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #191d23; }
+.pad svg, .zoom svg { width: 36px; height: 36px; }
+.pad .up { grid-area: 1 / 1 / 2 / 4; } .pad .left { grid-area: 2 / 1; } .pad .home { grid-area: 2 / 2; background: none; color: #8b929c; } .pad .right { grid-area: 2 / 3; } .pad .down { grid-area: 3 / 1 / 4 / 4; }
+.zoom { display: flex; height: 96px; }
+.zoom > div { flex: 1; } .zoom > div + div { margin-left: 6px; }
+.pad > div:active, .zoom > div:active, .pad .hit, .zoom .hit, .presets > div:active { background: #ffb02e; color: #0c0e11; }
+.presets { display: flex; overflow-x: auto; flex: none; }
+.presets > div { flex: none; max-width: 200px; margin: 8px 8px 0 0; padding: 14px 18px; border-radius: 12px; background: #191d23; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* Music screen */
 #tabs .gear { position: relative; }
 .music { grid-column: 1 / 5; grid-row: 1 / 4; display: flex; align-items: center; padding: 0 20px 6px 14px; min-width: 0; }

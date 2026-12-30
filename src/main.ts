@@ -2,6 +2,7 @@ import { link } from '#link'
 import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, SLOTS, Song, Target, targetName, Tile } from '../shared/types'
 import { view } from '../shared/vars'
 import { iconSvg } from '../shared/icons'
+import { buildCameras, forgetPresets, onCameras } from './cameras'
 import './style.css'
 
 const send = link.send
@@ -14,6 +15,7 @@ let song: Song | null = null
 let songAt = 0 // when the position was correct
 let art = ''
 let showMusic = false
+let camera: string | null = null // the open camera, "" for all, or null
 let page = 0
 let dial: Target = 'master' // different only on a mixer page
 let asking: string | null = null
@@ -59,6 +61,12 @@ function buildTile(t: Tile, mixer: boolean): HTMLElement {
   const top = el('div', 'top'), icon = el('div', 'icon'), value = el('div', 'value'), label = el('div', 'label'), bar = el('div', 'bar')
   top.appendChild(icon)
   top.appendChild(value)
+  const NS = 'http://www.w3.org/2000/svg', graph = document.createElementNS(NS, 'svg'), points = document.createElementNS(NS, 'polyline')
+  graph.setAttribute('class', 'graph')
+  graph.setAttribute('viewBox', '0 0 100 100')
+  graph.setAttribute('preserveAspectRatio', 'none')
+  graph.appendChild(points)
+  b.appendChild(graph)
   b.appendChild(top)
   b.appendChild(label)
   b.appendChild(bar)
@@ -87,6 +95,7 @@ function buildTile(t: Tile, mixer: boolean): HTMLElement {
     setText(label, ask ? 'Tap again' : v.label)
     setText(value, v.value || '')
     value.className = 'value' + ((v.value || '').length > 6 ? ' small' : '')
+    if (points.getAttribute('points') !== (v.chart || '')) points.setAttribute('points', v.chart || '')
     bar.style.display = v.bar === null ? 'none' : ''
     bar.style.transform = `scaleX(${v.bar || 0})`
     b.classList.toggle('plain', key === 'none' && v.value === null)
@@ -137,7 +146,7 @@ function mixerTiles(): Tile[] {
   for (const a of state.audio.apps) list.push(t('app:' + a.name, 'app-window', COLORS[4 + (list.length % 4)], list.length))
   return list.slice(0, SLOTS)
 }
-const mixerSignature = (): string => (!showMusic && config!.pages[page].kind === 'mixer' ? mixerTiles().map((t) => t.id).join('|') : '')
+const mixerSignature = (): string => (!showMusic && camera === null && config!.pages[page].kind === 'mixer' ? mixerTiles().map((t) => t.id).join('|') : '')
 
 function message(text: string, button?: string): void {
   const e = el('div', 'empty')
@@ -162,7 +171,7 @@ function render(): void {
   page = Math.min(page, config.pages.length - 1)
   // Always four places, so each tab stays below its preset button.
   for (let i = 0; i < 4; i++) {
-    const b = el('button', i === page && !showMusic ? 'on' : '') as HTMLButtonElement
+    const b = el('button', i === page && !showMusic && camera === null ? 'on' : '') as HTMLButtonElement
     b.textContent = config.pages[i] ? config.pages[i].name : ''
     b.disabled = !config.pages[i]
     b.onclick = () => go(i)
@@ -175,9 +184,11 @@ function render(): void {
   tabs.appendChild(corner)
 
   if (showMusic) { buildMusic(grid); return update() }
+  if (camera !== null) { buildCameras(grid, camera, openCamera, closeCamera); return update() }
   const p = config.pages[page]
   if (p.kind !== 'mixer') dial = 'master'
   mixerKey = mixerSignature()
+  if (p.kind === 'cameras') { buildCameras(grid, '', openCamera, null); return update() }
   const tiles = p.kind === 'mixer' ? mixerTiles() : p.tiles
   tiles.forEach((t) => grid.appendChild(buildTile(t, p.kind === 'mixer')))
   if (!tiles.length) message('This page has no buttons.', 'Open the editor on your computer')
@@ -199,7 +210,26 @@ function update(): void {
 function setMusic(on: boolean): void {
   if (!config || showMusic === on) return
   showMusic = on
+  camera = null
   dial = 'master'
+  render()
+}
+
+let cameraFrom: string[] = [] // the views that the back button opens
+function openCamera(id: string): void {
+  if (!config || camera === id) return
+  if (camera !== null) cameraFrom.push(camera)
+  else cameraFrom = []
+  camera = id
+  showMusic = false
+  dial = 'master'
+  forgetPresets()
+  render()
+}
+function closeCamera(): void {
+  const last = cameraFrom.pop()
+  camera = last === undefined ? null : last
+  forgetPresets()
   render()
 }
 
@@ -256,9 +286,10 @@ function buildMusic(grid: HTMLElement): void {
 }
 
 function go(i: number): void {
-  if (!config || !config.pages[i] || (i === page && !showMusic)) return
+  if (!config || !config.pages[i] || (i === page && !showMusic && camera === null)) return
   page = i
   showMusic = false
+  camera = null
   dial = 'master'
   asking = null
   render()
@@ -309,7 +340,7 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat) return
   if (digit) go(+digit[1] - 1)
   else if (e.code === 'KeyM') setMusic(!showMusic)
-  else if (e.code === 'Escape') { if (showMusic) setMusic(false); else go(0) }
+  else if (e.code === 'Escape') { if (camera !== null) closeCamera(); else if (showMusic) setMusic(false); else go(0) }
   else if (showMusic) (document.querySelector('.play') as HTMLElement).click()
   else muteDial()
 })
@@ -329,6 +360,7 @@ link.on('cp-state', (d) => {
 link.on('cp-do', ({ action: a, to }: ScreenAction) => {
   if (!config || (to && to !== me)) return
   if (a.type === 'music') { if (link.standalone) setMusic(true) }
+  else if (a.type === 'camera') openCamera(a.camera)
   else if (a.type === 'dial') {
     const i = config.pages.map((p) => p.kind).indexOf('mixer')
     if (i < 0) return toast('Add a mixer page in the editor first', true)
@@ -342,6 +374,7 @@ link.on('cp-do', ({ action: a, to }: ScreenAction) => {
     else go(i)
   }
 })
+onCameras(() => { if (config && (camera !== null || (!showMusic && config.pages[page].kind === 'cameras'))) render() })
 link.on('cp-toast', (d) => toast(d.text, d.error))
 link.on('cp-song', (d) => { song = d; songAt = Date.now(); update() })
 link.on('cp-art', (d) => { art = d || ''; update() })

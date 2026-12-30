@@ -26,10 +26,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; pa
 #device-bar .state { margin-right: auto; font-weight: 600; } #device-bar .state::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; background: var(--c); }
 #device-bar input[type=range] { width: 130px; margin: 0 0 0 8px; padding: 0; vertical-align: middle; accent-color: var(--hot); }
 #updates { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; padding: 12px 14px; } #updates summary { cursor: pointer; font-weight: 600; } #updates p { margin-top: 8px; } #updates .bad { color: var(--bad); } #updates .row > input { flex: 1; min-width: 180px; margin: 0; } #updates ol { margin: 6px 0 0 20px; color: var(--dim); font-size: 13.5px; } #updates a { color: var(--hot); }
-#remote { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } #remote[hidden] { display: none; }
-#remote summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } #remote .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
-#remote h3 { font-size: 15px; margin: 6px 0; } #remote p { margin: 6px 0; } #remote .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } #remote .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
-#remote .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } #remote .bad { color: #ff6b5e; } #remote .dot { color: #59616d; } #remote .dot.on { color: #4cd787; }
+:is(#remote, #protect) { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } :is(#remote, #protect)[hidden] { display: none; }
+:is(#remote, #protect) summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } :is(#remote, #protect) .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
+:is(#remote, #protect) h3 { font-size: 15px; margin: 6px 0; } :is(#remote, #protect) p { margin: 6px 0; } :is(#remote, #protect) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } :is(#remote, #protect) .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
+:is(#remote, #protect) .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } :is(#remote, #protect) .bad { color: #ff6b5e; } :is(#remote, #protect) .dot { color: #59616d; } :is(#remote, #protect) .dot.on { color: #4cd787; }
 #notes { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
 #notes p { background: #2b2414; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
 /* Same shape as the Car Thing screen */
@@ -83,6 +83,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 .slot.off { opacity: .5; } .slot.lines > span { white-space: pre-line; overflow-wrap: break-word; } .slot.big > span { font-size: clamp(14px, 1.9vw, 23px); line-height: 1.15; } .slot.plain { justify-content: center; text-align: center; align-items: center; } .slot.plain .top { display: none; }
 @media (min-width: 861px) { main > section { position: sticky; top: 12px; } }
 #macros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; } #macros .on { border-color: var(--hot); }
+.slot > b { position: absolute; left: 0; bottom: 0; width: 100%; height: 62%; opacity: .3; pointer-events: none; } .slot > b svg { width: 100%; height: 100%; display: block; } .slot > b polyline { fill: none; stroke: var(--c); stroke-width: 2; vector-effect: non-scaling-stroke; }
 </style>
 </head>
 <body>
@@ -98,6 +99,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 <div id="device-bar" hidden></div>
 <details id="remote" hidden></details>
 <details id="updates" hidden></details>
+<details id="protect"></details>
 <div id="notes"></div>
 <main>
   <section>
@@ -150,6 +152,7 @@ const TYPES = {
   dial: ['Car Thing: open the mixer with a volume', { target: 'master' }, 'sliders-horizontal', 'Mixer'],
   page: ['Car Thing: go to a page', { page: 'next' }, 'layout-grid', 'Page'],
   music: ['Car Thing: open the music screen', {}, 'music', 'Music'],
+  camera: ['Car Thing: open a camera', { camera: '' }, 'cctv', 'Cameras'],
   setvar: ['Set a variable', { name: '', mode: 'toggle', value: '' }, 'star', 'Variable'],
   macro: ['Run a macro', { macro: '', mode: 'times', times: 1 }, 'zap', 'Macro'],
   stopmacros: ['Stop all macros', {}, 'square', 'Stop'],
@@ -162,6 +165,7 @@ const PRESETS = [
   ['Play / pause', { type: 'media', cmd: 'playpause' }, 'play', 'Play / pause'], ['Now playing', { type: 'nowplaying' }, 'music', 'Now playing'],
   ['Volume level', { type: 'volume', target: 'master' }, 'volume-2', 'Volume'], ['Mute', { type: 'mute', target: 'master' }, 'volume-x', 'Mute'], ['Microphone mute', { type: 'mute', target: 'mic' }, 'mic-off', 'Mic mute'],
   ['Next audio output', { type: 'output', device: 'next' }, 'headphones', 'Next output'], ['Lock', { type: 'system', cmd: 'lock' }, 'lock', 'Lock'],
+  ['Stock price', { type: 'stock', symbol: 'AAPL' }, 'none', 'AAPL $(stock_change:AAPL)'], ['Camera', { type: 'camera', camera: '' }, 'cctv', 'Cameras'],
   ['Clock', { type: 'monitor', metric: 'clock' }, 'clock', 'Clock'], ['CPU load', { type: 'monitor', metric: 'cpu' }, 'cpu', 'CPU'], ['Memory use', { type: 'monitor', metric: 'ram' }, 'memory-stick', 'Memory'],
   ['GPU load', { type: 'monitor', metric: 'gpu' }, 'gpu', 'GPU'], ['CPU temperature', { type: 'monitor', metric: 'temp' }, 'thermometer', 'CPU temp'], ['Network speed', { type: 'monitor', metric: 'net' }, 'network', 'Network']
 ]
@@ -229,6 +233,7 @@ function paint(b, t) {
   if (b.icon !== key) { b.icon = key; i.innerHTML = v.image || key === 'none' ? '' : svg(key); if (v.image) i.append(h('img', { src: t.image, alt: '' })) }
   em.textContent = v.value ?? ''; em.className = (v.value || '').length > 6 ? 'small' : ''
   b.children[1].textContent = v.label
+  b.children[3].innerHTML = v.chart ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${v.chart}"/></svg>` : ''
   b.children[2].style.width = `${(v.bar || 0) * 100}%`
 }
 async function readLive() {
@@ -241,14 +246,14 @@ function drawPanel() {
   $('tabs').replaceChildren(...cfg.pages.map((p, i) => h('button', { className: i === page ? 'on' : '', onclick: () => { page = i; sel = null; macroSel = null; draw() } }, p.name)),
     ...(cfg.pages.length < S.maxPages ? [h('button', { onclick: addPage }, '+ Page')] : []))
   const g = $('grid')
-  if (cur().kind === 'mixer') {
-    g.replaceChildren(h('p', { className: 'hint', style: { gridColumn: '1 / 5', padding: '60px 20px', textAlign: 'center' } }, 'A mixer page shows the main volume, the microphone, and each app that plays audio. It fills itself.'))
+  if (cur().kind !== 'grid') {
+    g.replaceChildren(h('p', { className: 'hint', style: { gridColumn: '1 / 5', padding: '60px 20px', textAlign: 'center' } }, cur().kind === 'cameras' ? 'A camera page shows the cameras of UniFi Protect. Tap a camera to make it large and to move it.' : 'A mixer page shows the main volume, the microphone, and each app that plays audio. It fills itself.'))
     return
   }
   g.replaceChildren(...Array.from({ length: S.slots }, (_, slot) => {
     const t = cur().tiles.find((x) => x.slot === slot)
     const b = t
-      ? h('button', { className: 'slot', draggable: true, onclick: () => { sel = t.id; draw() } }, h('div', { className: 'top' }, h('i'), h('em')), h('span'), h('u'))
+      ? h('button', { className: 'slot', draggable: true, onclick: () => { sel = t.id; draw() } }, h('div', { className: 'top' }, h('i'), h('em')), h('span'), h('u'), h('b'))
       : h('button', { className: 'slot none', 'aria-label': 'Add a button', onclick: () => add(slot) }, icon('plus'))
     if (t) paint(b, t)
     if (t) b.ondragstart = (e) => { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move' }
@@ -279,7 +284,7 @@ function drawPagebar() {
   $('pagebar').replaceChildren(
     h('input', { value: p.name, maxLength: 20, 'aria-label': 'Page name', oninput: (e) => { p.name = e.target.value; changed() } }),
     h('select', { style: { width: '150px' }, 'aria-label': 'Page type', onchange: (e) => { p.kind = e.target.value; sel = null; draw(); changed(false) } },
-      h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page')),
+      h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page'), h('option', { value: 'cameras', selected: p.kind === 'cameras' }, 'Camera page')),
     h('button', { disabled: page === 0, onclick: () => move(-1), 'aria-label': 'Move page left' }, '←'),
     h('button', { disabled: page === cfg.pages.length - 1, onclick: () => move(1), 'aria-label': 'Move page right' }, '→'),
     h('button', { className: 'bad', disabled: cfg.pages.length === 1, onclick: () => { cfg.pages.splice(page, 1); page = Math.max(0, page - 1); sel = null; draw(); changed(false) } }, 'Delete page'),
@@ -381,6 +386,7 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
       h('div', { className: 'row' }, select(a.mode, [['times', 'Run this many times'], ['loop', 'Loop until the next press']], (v) => { a.mode = v; redraw() }),
         a.mode === 'times' ? h('input', { type: 'number', min: 1, max: 1000, value: a.times, style: { width: '80px' }, 'aria-label': 'Times', oninput: (e) => { a.times = +e.target.value; changed(false) } }) : null,
         macroOf(a.macro) ? h('button', { onclick: () => showMacro(a.macro) }, 'Edit') : null)]
+    case 'camera': return [field('Camera', select(a.camera, [['', 'All cameras'], ...S.protect.cameras.map((c) => [c.id, c.name])], (v) => { a.camera = v; onpick(S.protect.cameras.find((c) => c.id === v)?.name || 'Cameras', null); changed() }), S.protect.state === 'off' ? 'Connect UniFi Protect at the top of this page first' : null)]
     case 'page': return [field('Page', select(a.page, [['next', 'Next page'], ['prev', 'Previous page'], ...cfg.pages.map((p) => [p.id, p.name])], (v) => { a.page = v; changed(false) }))]
     case 'setvar': return [field('Variable name', h('input', { value: a.name, maxLength: 30, spellcheck: false, placeholder: 'recording', oninput: (e) => { a.name = e.target.value.replace(/[^\p{L}\p{N}_-]/gu, '_'); changed(false) }, onchange: (e) => { e.target.value = a.name; drawSide() } }), 'Your own value. Show it or use it in rules. It is empty after a restart of the app.'),
       field('Change', select(a.mode, [['toggle', 'Change between yes and no'], ['set', 'Set to'], ['add', 'Add']], (v) => { a.mode = v; drawSide(); changed(false) })),
@@ -392,7 +398,8 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
 // Live values, and the variables that the actions of the user set
 const varOptions = () => {
   const mine = new Set([...cfg.pages.flatMap((p) => p.tiles).flatMap((t) => [...t.steps.flat(), ...t.hold]), ...cfg.macros.flatMap((m) => m.actions)].filter((a) => a.type === 'setvar' && a.name).map((a) => a.name))
-  return [...S.vars, ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n]), ...cfg.macros.map((m) => ['macro:' + m.name, `Macro loop runs: ${m.name} (yes / no)`])]
+  const stocks = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bstock(?:_change)?:([A-Za-z0-9.^=-]{1,20})/g)].map((m) => m[1].toUpperCase()))
+  return [...S.vars, ...[...stocks].flatMap((n) => [['stock:' + n, `Stock price: ${n}`], ['stock_change:' + n, `Stock change today, percent: ${n}`]]), ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n]), ...cfg.macros.map((m) => ['macro:' + m.name, `Macro loop runs: ${m.name} (yes / no)`])]
 }
 const colorRow = (value, onpick, none) => h('div', { className: 'colors' },
   none ? h('button', { className: 'no' + (value ? '' : ' on'), title: none, 'aria-label': none, onclick: () => onpick(null) }, '✕') : null,
@@ -506,13 +513,13 @@ function drawSide() {
   stopRecord?.()
   const t = tile(), side = $('side')
   if (!t && macroOf(macroSel)) return drawMacroSide(macroOf(macroSel))
-  if (!t) { side.replaceChildren(h('h2', {}, 'No button selected'), h('p', { className: 'sub' }, cur().kind === 'mixer' ? 'A mixer page has no button settings.' : 'Select a button, or click an empty space.')); return }
+  if (!t) { side.replaceChildren(h('h2', {}, 'No button selected'), h('p', { className: 'sub' }, cur().kind !== 'grid' ? 'This page has no button settings.' : 'Select a button, or click an empty space.')); return }
   const oldMsg = $('msg'), msg = h('p', { id: 'msg', role: 'status', className: oldMsg?.className || '' }, oldMsg && side.tile === t.id ? oldMsg.textContent : '')
   side.tile = t.id
   const label = h('textarea', { className: 'label', rows: 1, maxLength: 200, value: t.label, spellcheck: false, oninput: (e) => { t.label = e.target.value; changed() } })
   // A new function also sets the name and the icon, unless the user changed the name.
   const auto = (name, ic) => {
-    const known = [...Object.values(TYPES).map((x) => x[3]), ...PRESETS.map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), '']
+    const known = [...Object.values(TYPES).map((x) => x[3]), ...PRESETS.map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), ...S.protect.cameras.map((x) => x.name), '']
     if (!known.includes(t.label)) return
     if (name) t.label = label.value = name
     if (ic) { t.icon = ic; delete t.image }
@@ -557,7 +564,17 @@ function drawSide() {
 
     section('look', 'Display', true,
       field('Text', label), h('div', { className: 'row tight' }, insert, check('big', 'Large')),
-      field('Shows', select(t.show, [['', 'Only the text and icon'], ['song', 'Song and album art'], ...varOptions()], (v) => { t.show = v; if (v === 'result') { t.command ??= ''; t.every ??= 10 } redraw() }), 'It does not have to match the actions below'),
+      field('Shows', select(t.show, [['', 'Only the text and icon'], ['song', 'Song and album art'], ['stock:', 'Stock price…'], ...varOptions()], (v) => { t.show = v; if (v === 'result') { t.command ??= ''; t.every ??= 10 } redraw() }), 'It does not have to match the actions below'),
+      ...(t.show.startsWith('stock:') ? [field('Symbol', h('input', { value: t.show.slice(6), placeholder: 'AAPL', maxLength: 20, spellcheck: false, onchange: (e) => {
+        const old = t.show.slice(6), now = e.target.value.toUpperCase().replace(/[^A-Z0-9.^=-]/g, '')
+        // The text, the rules, and the web page of the preset use the symbol also.
+        const swap = (x) => old && now ? x.replaceAll(`stock_change:${old}`, `stock_change:${now}`).replaceAll(`stock:${old}`, `stock:${now}`) : x
+        t.show = 'stock:' + now
+        t.label = !t.label ? now : old && now && t.label.startsWith(old) ? now + swap(t.label.slice(old.length)) : swap(t.label)
+        for (const x of t.rules) x.name = swap(x.name)
+        for (const a of t.steps.flat()) if (a.type === 'open' && a.target === `https://finance.yahoo.com/quote/${old}`) a.target = `https://finance.yahoo.com/quote/${now}`
+        redraw()
+      } }), 'The symbol on Yahoo Finance. Examples: AAPL, ^GSPC for the S&P 500, BTC-USD, EURUSD=X, SAP.DE. The price can be some minutes old.')] : []),
       ...(t.show === 'result' ? [
         field('Command to show', h('textarea', { value: t.command || '', spellcheck: false, oninput: (e) => { t.command = e.target.value; changed(false) } }), 'The button shows the first lines of its output. It runs again and again, so do not change things with it.'),
         field('Seconds between two runs', h('input', { type: 'number', min: 1, max: 3600, value: t.every || 10, oninput: (e) => { t.every = +e.target.value; changed(false) } }))] : []),
@@ -637,6 +654,45 @@ function remoteView(r, set) {
   if (focus) address.focus()
 }
 
+// ---- UniFi Protect
+let protectDrawn = '', protectBusy = false, protectEdit = false
+function protectView(p) {
+  S.protect = p
+  const box = $('protect'), key = JSON.stringify([p, protectBusy, protectEdit])
+  if (key === protectDrawn) return
+  protectDrawn = key
+  const set = async (c) => {
+    protectBusy = true; protectView(p)
+    let error = ''
+    try { p = await api('POST', 'protect', c); if (p.state === 'ready') protectEdit = false } catch (e) { error = e.message }
+    protectBusy = false; protectView(error ? { ...p, state: 'error', message: error } : p); drawSide()
+  }
+  const old = (id, v) => $(id)?.value ?? v
+  const input = (id, label, value, props) => field(label, h('input', { id, value: old(id, value), spellcheck: false, disabled: protectBusy, ...props }))
+  const form = p.state !== 'ready' || protectEdit
+  const send = () => set({ op: 'connect', host: $('protect-host').value, user: $('protect-user').value, password: $('protect-password').value })
+  const n = p.cameras.length
+  box.replaceChildren(
+    h('summary', {}, p.state === 'ready' ? `UniFi Protect: ${n} camera${n === 1 ? '' : 's'}` : p.state === 'error' ? 'UniFi Protect: not connected' : p.state === 'connecting' ? 'UniFi Protect: connecting…' : 'UniFi Protect cameras'),
+    h('div', { className: 'cols' },
+      h('div', {},
+        ...(p.message ? [h('p', { className: 'bad', role: 'alert' }, p.message)] : []),
+        ...(form ? [
+          input('protect-host', 'Address of the console', p.host, { placeholder: '192.168.1.1' }), input('protect-user', 'User name', p.user, { autocomplete: 'off' }),
+          input('protect-password', 'Password', '', { type: 'password', autocomplete: 'new-password', placeholder: p.user ? 'Not changed' : '', onkeydown: (e) => { if (e.key === 'Enter') send() } }),
+          h('div', { className: 'row' }, h('button', { className: 'main', disabled: protectBusy, onclick: send }, protectBusy ? 'Connecting…' : 'Connect'), protectEdit ? h('button', { onclick: () => { protectEdit = false; protectView(p) } }, 'Cancel') : null)
+        ] : [
+          h('p', {}, p.cameras.map((c) => c.name + (c.ptz ? ' (PTZ)' : '') + (c.online ? '' : ' (not connected)')).join(', ') || 'This user can see no cameras'),
+          h('div', { className: 'row' }, h('button', { onclick: () => { protectEdit = true; protectView(p) } }, 'Change'))
+        ]),
+        p.host ? h('div', { className: 'row' }, h('button', { className: 'bad', disabled: protectBusy, onclick: () => { if (confirm('Remove the connection to UniFi Protect?')) { protectEdit = false; set({ op: 'remove' }) } } }, 'Remove')) : null),
+      h('div', {},
+        form ? h('p', { className: 'hint' }, 'Make a new local user on the console for this app: Settings, Admins & Users, "Restrict to local access only". Give it only the access to Protect that it needs: view, and PTZ control. A UniFi cloud account with two-factor sign-in does not work.')
+          : h('p', { className: 'hint' }, 'To show the cameras, change the type of a page to "Camera page", or give a button the action "Car Thing: open a camera".'),
+        form ? h('p', { className: 'hint' }, 'The password is in a file on this computer that only your user can read. It is not in the exported config.') : null,
+        ...(p.cameras.some((c) => c.ptz) ? [['flipX', 'Reverse left and right'], ['flipY', 'Reverse up and down']].map(([k, text]) => h('p', {}, h('label', {}, h('input', { type: 'checkbox', checked: p[k], onchange: (e) => set({ op: 'flip', x: p.flipX, y: p.flipY, [k === 'flipX' ? 'x' : 'y']: e.target.checked }) }), ' ' + text))) : []))))
+}
+
 // ---- updates (desktop app only)
 let updateDrawn = ''
 function updateView(u, version, set) {
@@ -702,6 +758,8 @@ try {
   cfg = S.config; last = JSON.stringify(cfg)
   $('notes').replaceChildren(...S.notes.map((n) => h('p', {}, n)))
   draw()
+  protectView(S.protect)
+  setInterval(async () => { if (S.protect.state !== 'off' && !protectBusy && !protectEdit && !document.hidden && !$('protect').contains(document.activeElement)) protectView(await api('GET', 'protect').catch(() => S.protect)) }, 5000)
   readLive(); setInterval(readLive, 1500)
   if (S.device) { deviceBar(); $('help').textContent += ' The fifth button opens the music screen. The back button closes it.' }
 } catch (e) { $('status').textContent = e.message }

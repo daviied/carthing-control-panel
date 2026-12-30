@@ -22,7 +22,7 @@ async function stop(): Promise<void> {
   core = null
 }
 
-for (const type of ['cp-hello', 'cp-press', 'cp-mute', 'cp-volume', 'cp-editor'])
+for (const type of ['cp-hello', 'cp-press', 'cp-mute', 'cp-volume', 'cp-editor', 'cp-cam-get', 'cp-cam-open', 'cp-ptz'])
   DeskThing.on(type as any, ((d: any) => core?.receive(type, d.payload)) as any)
 
 DeskThing.on(DESKTHING_EVENTS.ACTION, (d: any) => {

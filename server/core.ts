@@ -5,6 +5,7 @@ import { Song } from '../shared/types'
 import { createBackend } from './platform'
 import { DesktopApi, startEditor } from './editor'
 import { Panel } from './panel'
+import { Protect } from './protect'
 import { Store } from './store'
 
 export interface CoreOptions {
@@ -21,6 +22,7 @@ export class Core {
   store = new Store()
   editor: { server: Server; url: string } | null = null
   panel: Panel
+  protect: Protect
   private idle: NodeJS.Timeout | undefined
   private musicTimer: NodeJS.Timeout | undefined
   private song: Song | null = null
@@ -28,6 +30,7 @@ export class Core {
   private reading = false
 
   constructor(private o: CoreOptions) {
+    this.protect = new Protect(join(dirname(this.store.file), 'protect.json'), () => this.sendCameras())
     let queued = false
     this.panel = new Panel(createBackend(), () => this.store.config, () => {
       if (queued) return
@@ -38,7 +41,7 @@ export class Core {
   }
 
   async start(): Promise<void> {
-    this.editor = await startEditor(this.store, this.panel, () => this.o.send('cp-config', this.store.config), () => this.awake(), this.o.desktop)
+    this.editor = await startEditor(this.store, this.panel, () => this.o.send('cp-config', this.store.config), () => this.awake(), this.o.desktop, this.protect)
     // The desktop shortcut reads this file, because the port can change.
     mkdirSync(dirname(this.store.file), { recursive: true })
     writeFileSync(join(dirname(this.store.file), 'editor-url'), this.editor.url + '\n')
@@ -51,8 +54,11 @@ export class Core {
     this.editor?.server.close()
     this.editor?.server.closeAllConnections()
     this.panel.dispose()
+    this.protect.dispose()
     this.editor = null
   }
+
+  private sendCameras(): void { const { state, message, cameras } = this.protect.status(); this.o.send('cp-cams', { state, message, cameras }) }
 
   /** Runs a task for the Car Thing and shows its message or error there. */
   async attempt(fn: () => Promise<string | void> | string | void): Promise<void> {
@@ -74,6 +80,7 @@ export class Core {
   /** Sensors run only while a screen or the editor shows them. The client sends "cp-hello" each 10 seconds. */
   private awake(): void {
     this.panel.start()
+    this.protect.refresh()
     if (this.o.loadArt && !this.musicTimer) {
       void this.readMusic()
       this.musicTimer = setInterval(() => void this.readMusic(), 1000)
@@ -115,6 +122,7 @@ export class Core {
         if (p?.full) {
           this.o.send('cp-config', this.store.config)
           this.o.send('cp-state', panel.state)
+          this.sendCameras()
           if (this.art.data) this.o.send('cp-art', this.art.data)
         }
         return
@@ -125,6 +133,13 @@ export class Core {
       case 'cp-media':
         if (!['playpause', 'next', 'prev'].includes(p?.cmd)) return
         return void this.attempt(async () => { await panel.backend.media(p.cmd); setTimeout(() => void this.readMusic(), 250) })
+      // The screen asks for each picture, thus nothing runs when it shows no camera.
+      case 'cp-cam-get': {
+        const id = String(p?.id), reply = (data: string, error = ''): void => this.o.send('cp-cam-pic', { id, data, error })
+        return void (async () => this.protect.picture(id, p?.size))().then((d) => reply(d), (e) => reply('', e.message))
+      }
+      case 'cp-cam-open': return void this.attempt(async () => this.o.send('cp-cam-presets', { id: String(p?.id), presets: await this.protect.presets(p?.id) }))
+      case 'cp-ptz': return void this.attempt(() => this.protect.ptz(p))
       case 'cp-seek': {
         const s = Number(p?.seconds)
         if (isFinite(s) && s >= 0) void this.attempt(async () => { await panel.backend.seek(s); await this.readMusic() })

@@ -1,13 +1,13 @@
 {
   "name": "controlpanel",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
     "icons": "node scripts/icons.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test.mjs",
+    "test": "node scripts/test.mjs && node scripts/test-integrations.mjs",
     "build": "deskthing package",
     "build:desktop": "node scripts/desktop.mjs",
     "package:desktop": "node scripts/desktop.mjs --package",

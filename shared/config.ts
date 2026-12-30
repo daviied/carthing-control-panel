@@ -27,6 +27,7 @@ export function cleanAction(a: any): Action | null {
     case 'macro': return { type: 'macro', macro: str(a.macro, 40), mode: oneOf(a.mode, ['times', 'loop'] as const), times: int(a.times, 1, 1000, 1) }
     case 'stopmacros': return { type: 'stopmacros' }
     case 'music': return { type: 'music' }
+    case 'camera': return { type: 'camera', camera: str(a.camera, 64) }
     default: return null
   }
 }
@@ -44,6 +45,13 @@ export function preset(a: any): Behavior | null {
     case 'macro': if (Array.isArray(a.steps)) { b.steps = [actions(a.steps)]; return b } break // version 1
     case 'volume': { const target = str(a.target, 200) || 'master'; b.show = appVar('volume', target); b.steps = [[{ type: 'dial', target }]]; return b }
     case 'monitor': { const m = oneOf(a.metric, ['cpu', 'ram', 'gpu', 'temp', 'net', 'clock'] as const); b.show = m === 'clock' ? 'time' : m; return b }
+    case 'stock': {
+      const s = str(a.symbol, 20).toUpperCase() || 'AAPL'
+      b.show = `stock:${s}`
+      b.steps = [[{ type: 'open', target: `https://finance.yahoo.com/quote/${s}` }]]
+      b.rules = [{ name: `stock_change:${s}`, op: 'above', value: '0', color: COLORS[4] }, { name: `stock_change:${s}`, op: 'below', value: '0', color: COLORS[1] }]
+      return b
+    }
     case 'nowplaying': b.show = 'song'; b.steps = [[{ type: 'music' }]]; return b
   }
   const one = cleanAction(a)
@@ -95,7 +103,7 @@ export function cleanConfig(raw: any): Config {
         ...(behavior.show === 'result' ? { command: str(t.command, 8000), every: int(t.every, 1, 3600, 10) } : {}), ...behavior
       })
     }
-    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: p?.kind === 'mixer' ? 'mixer' : 'grid', tiles }
+    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: oneOf(p?.kind, ['grid', 'mixer', 'cameras'] as const), tiles }
   })
   const names = new Set<string>()
   const macros = (Array.isArray(raw.macros) ? raw.macros : []).slice(0, 50).map((m: any, i: number) => {

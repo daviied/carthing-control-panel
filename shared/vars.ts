@@ -31,6 +31,12 @@ const varLevel = (name: string, c: Ctx): Level | null => { const t = targetOf(na
 export function readVar(name: string, c: Ctx): string | number | null {
   const { sys, audio } = c.state, s = c.song, d = new Date()
   if (targetOf(name)) { const l = varLevel(name, c); return l && (/muted/i.test(name) ? yes(l.muted) : l.volume) }
+  const stock = /^stock(_change)?:(.+)$/.exec(name)
+  if (stock) {
+    const q = (c.state.stocks || {})[stock[2].toUpperCase()]
+    if (!q) return null
+    return stock[1] ? (q.change === null ? null : Number(q.change.toFixed(2))) : q.price.toFixed(q.price < 1 ? 4 : 2)
+  }
   if (/^macro:/.test(name)) return yes(c.state.loops.indexOf(name.slice(6)) >= 0)
   if (/^my:/.test(name)) { const v = c.state.vars[name.slice(3)]; return v === undefined ? null : v }
   switch (name) {
@@ -55,9 +61,12 @@ export function readVar(name: string, c: Ctx): string | number | null {
 const UNITS: Record<string, string> = { cpu: '%', ram: '%', gpu: '%', temp: '°' }
 const isPercent = (n: string): boolean => /^(cpu|ram|gpu|temp|volume|mic_volume)$|^volume:/i.test(n)
 
+const withUnit = (name: string, v: string | number): string =>
+  /^stock_change:/.test(name) ? `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` : `${v}${UNITS[name] || ''}`
+
 export const expand = (text: string, c: Ctx): string => text.replace(/\$\(([^()]{1,120})\)/g, (_, n) => {
   const v = readVar(n.trim(), c)
-  return v === null ? '–' : `${v}${UNITS[n.trim()] || ''}`
+  return v === null ? '–' : withUnit(n.trim(), v)
 })
 
 export function matches(r: Rule, c: Ctx): boolean {
@@ -84,6 +93,14 @@ export interface View {
   /** 0 to 1, or null for no bar */
   bar: number | null
   off: boolean
+  /** A small chart, as SVG points in a box of 100 x 100 */
+  chart?: string
+}
+
+const chart = (line?: number[]): string | undefined => {
+  if (!line || line.length < 2) return undefined
+  const min = Math.min(...line), size = Math.max(...line) - min || 1
+  return line.map((v, i) => `${((i / (line.length - 1)) * 100).toFixed(1)},${(96 - ((v - min) / size) * 92).toFixed(1)}`).join(' ')
 }
 
 /** How a button looks now. The Car Thing and the editor both use this. */
@@ -103,7 +120,8 @@ export function view(t: Tile, ctx: Ctx): View {
     const x = readVar(t.show, c)
     const l = varLevel(t.show, c)
     const muted = !!l && l.muted && /volume/i.test(t.show)
-    v.value = muted ? 'Mute' : x === null ? '–' : `${x}${UNITS[t.show] || ''}`
+    v.value = muted ? 'Mute' : x === null ? '–' : withUnit(t.show, x)
+    if (/^stock/.test(t.show)) v.chart = chart((c.state.stocks || {})[t.show.split(':')[1]?.toUpperCase()]?.line)
     if (isPercent(t.show)) v.bar = muted || x === null ? 0 : Math.max(0, Math.min(1, Number(x) / 100))
     v.off = !!targetOf(t.show) && !l
   } else {

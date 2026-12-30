@@ -143,7 +143,7 @@ async function main(): Promise<void> {
       app.quit()
     }
   })
-  const touch = (type: string): void => { if (type !== 'cp-hello') lastTouch = Date.now() }
+  const touch = (type: string): void => { if (type !== 'cp-hello' && type !== 'cp-cam-get') lastTouch = Date.now() }
   screen = new Screen(settings.token, (type, payload) => (touch(type), remote.away ? remote.send(type, payload) : core.receive(type, payload)),
     () => screen.send('cp-link', remote.waiting))
   remote = new Remote({

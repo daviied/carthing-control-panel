@@ -2,6 +2,7 @@ import { cpus } from 'node:os'
 import { Action, AudioState, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, Song, Target, targetName } from '../shared/types'
 import { expand } from '../shared/vars'
 import { Backend } from './platform/types'
+import { Stocks } from './stocks'
 import { output } from './platform/run'
 
 const STOPPED = 'stopped'
@@ -22,6 +23,7 @@ export class Panel {
   private commands = new Map<string, { command: string; at: number; running: boolean }>()
   private all = new AbortController() // stops everything that runs
   private loops = new Map<string, AbortController>()
+  private stocks = new Stocks(() => this.config(), this.state.stocks, () => this.onState())
   private timers: NodeJS.Timeout[] = []
   private wanted = new Map<Target, number>()
   private sending = new Set<Target>()
@@ -47,6 +49,7 @@ export class Panel {
     every(2000, 'sys', () => this.refreshSys())
     every(5000, 'slow', () => this.refreshSlow())
     every(500, 'commands', async () => this.refreshCommands())
+    every(1000, 'stocks', () => this.stocks.refresh())
   }
   stop(): void { this.timers.forEach(clearInterval); this.timers = [] }
   dispose(): void { this.stop(); this.stopMacros(); this.backend.dispose() }
@@ -227,7 +230,7 @@ export class Panel {
       case 'stopmacros': return this.stopMacros()
       case 'mute': return this.toggleMute(a.target)
       case 'level': return this.adjust(a.target, a.mode === 'set' ? a.value - (await this.level(a.target)).volume : a.mode === 'up' ? a.value : -a.value)
-      case 'dial': case 'page': case 'music': return this.onScreen({ action: a, to: from })
+      case 'dial': case 'page': case 'music': case 'camera': return this.onScreen({ action: a, to: from })
       case 'setvar': {
         if (!a.name) throw new Error('The variable has no name. Set it in the editor.')
         const old = this.state.vars[a.name] || '', value = expand(a.value, { state: this.state, song: this.song, tile })

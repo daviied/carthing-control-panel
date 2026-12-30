@@ -24,6 +24,7 @@ export type Action =
   | { type: 'dial'; target: Target }
   | { type: 'page'; page: string } // page id, "next", or "prev"
   | { type: 'music' }
+  | { type: 'camera'; camera: string } // camera id, or "" for all cameras
 
 /** If the live value matches, the button changes its look. A later rule wins over an earlier one. */
 export interface Rule {
@@ -65,7 +66,7 @@ export interface Tile {
 export interface Page {
   id: string
   name: string
-  kind: 'grid' | 'mixer'
+  kind: 'grid' | 'mixer' | 'cameras'
   tiles: Tile[]
 }
 
@@ -105,14 +106,37 @@ export interface PanelState {
   vars: Record<string, string>
   /** Names of the macros that run in a loop now */
   loops: string[]
+  /** Symbol to its price */
+  stocks: Record<string, Quote>
+}
+export interface Quote {
+  price: number
+  /** Percent, compared to the last close */
+  change: number | null
+  /** Prices of this day */
+  line: number[]
+}
+
+export interface Camera { id: string; name: string; online: boolean; ptz: boolean }
+export interface CameraPreset { slot: number; name: string }
+/** UniFi Protect. It never contains the password. */
+export interface ProtectStatus {
+  state: 'off' | 'connecting' | 'ready' | 'error'
+  message: string
+  host: string
+  user: string
+  /** Reverse the directions of the arrows */
+  flipX: boolean
+  flipY: boolean
+  cameras: Camera[]
 }
 /** A message to one screen: do this there */
-export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' }>; to: string | null }
+export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' | 'camera' }>; to: string | null }
 
 export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
   sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null },
-  steps: {}, results: {}, vars: {}, loops: []
+  steps: {}, results: {}, vars: {}, loops: [], stocks: {}
 }
 
 export interface Song {

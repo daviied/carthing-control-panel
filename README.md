@@ -50,6 +50,20 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 - Drag a button to move it. Set its name, color, icon, or your own image.
 - The editor is also at `http://localhost:8899`. If the port is in use, the app uses the next free port.
 
+## Cameras (UniFi Protect)
+
+1. On the UniFi console, make a local user for this app ("Restrict to local access only") with access to Protect: view, and PTZ control.
+2. In the editor, open **UniFi Protect cameras**. Type the address of the console, the user name, and the password.
+3. Change the type of a page to **Camera page**, or give a button the action **Car Thing: open a camera**.
+
+Tap a camera to make it large. A PTZ camera also shows arrows, zoom, home, and its presets. Hold an arrow to continue the movement. If the camera moves in the wrong direction, use **Reverse** in the editor.
+
+The app shows pictures, not video: some each second for a large camera, and one every few seconds on the camera page. The password is in `protect.json` next to the config, and not in the exported config. The app remembers the certificate of the console, and does not sign in if it changes. Ubiquiti has no official interface for PTZ arrows, so an update of Protect can stop this function.
+
+## Stock prices (Yahoo Finance)
+
+Use the preset **Stock price** and type a symbol, such as `AAPL`, `^GSPC`, or `BTC-USD`. The button shows the price, the change today, and a small chart. A tap opens the page on Yahoo Finance. Text and rules can use `$(stock:AAPL)` and `$(stock_change:AAPL)`. The app reads each symbol one time each minute while the Car Thing or the editor shows the panel. Yahoo has no official interface, so this can stop, and prices can be late.
+
 ## Updates
 The app looks for a new version at the start and then each 6 hours. Open **Updates** in the editor, or use the tray menu, to look now.
 - **Windows** installs an update automatically when nobody uses the computer or the Car Thing for 5 minutes.

@@ -1,0 +1,57 @@
+// A fake UniFi console and a fake Yahoo Finance, for the tests.
+import { createServer as tls } from 'node:https'
+import { createServer } from 'node:http'
+
+const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)))
+
+export async function fakeUnifi(identity, jpeg) {
+  const got = { moves: [], logins: 0, noToken: 0, snapshots: 0 }
+  let session = '', expireNext = false
+  const steps = { min: 1, max: 35201 }
+  const cameras = [
+    { id: 'cam1', name: 'Driveway', state: 'CONNECTED', isAdopted: true, featureFlags: { isPtz: true, pan: { steps, degrees: { min: 0, max: 360 } }, tilt: { steps: { min: 1, max: 9901 }, degrees: { min: -20, max: 90 } }, zoom: { ratio: 22, steps: { min: 0, max: 2100 } } } },
+    { id: 'cam2', name: 'Garden', state: 'CONNECTED', isAdopted: true, featureFlags: { isPtz: false } },
+    { id: 'cam3', name: 'Old', state: 'DISCONNECTED', isAdopted: true, featureFlags: {} }]
+  const server = tls({ key: identity.key, cert: identity.cert }, (req, res) => {
+    let body = ''
+    req.on('data', (d) => { body += d })
+    req.on('end', () => {
+      const path = req.url.split('?')[0], json = (code, x, h = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(x)) }
+      if (path === '/') return json(200, {}, { 'x-csrf-token': 'first' })
+      if (path === '/api/auth/login') {
+        got.logins++
+        const b = JSON.parse(body)
+        if (b.username !== 'panel' || b.password !== 'secret-pw') return json(401, {})
+        session = 'TOKEN=t' + got.logins
+        return json(200, {}, { 'set-cookie': session + '; path=/; secure; httponly', 'x-csrf-token': 'csrf' + got.logins })
+      }
+      if (expireNext) { expireNext = false; session = '' }
+      if (!session || req.headers.cookie !== session) return json(401, {})
+      if (req.method === 'POST' && req.headers['x-csrf-token'] !== 'csrf' + got.logins) { got.noToken++; return json(403, {}) }
+      const p = path.replace('/proxy/protect/api/cameras', '')
+      if (p === '') return json(200, cameras)
+      if (p.endsWith('/snapshot')) { got.snapshots++; got.last = req.url; return setTimeout(() => { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(typeof jpeg === 'function' ? jpeg(p, got) : jpeg) }, 60) }
+      if (p === '/cam1/ptz/preset') return json(200, [{ id: 'a', name: 'Gate', slot: 0, ptz: {} }, { id: 'b', name: 'Front door', slot: 1, ptz: {} }])
+      if (p === '/cam1/ptz/position') return json(200, { degree: { pan: 0, tilt: 0, zoom: 1 }, steps: { pan: 1, tilt: 1, zoom: 0, focus: 0 } })
+      if (p === '/cam1/move' || p.startsWith('/cam1/ptz/goto/')) { got.moves.push(p === '/cam1/move' ? JSON.parse(body) : p); return json(200, {}) }
+      json(404, {})
+    })
+  })
+  const port = await listen(server)
+  return { port, got, server, expire: () => { expireNext = true }, setCert: (i) => server.setSecureContext({ key: i.key, cert: i.cert }), drop: () => server.closeAllConnections() }
+}
+
+export async function fakeYahoo() {
+  const got = { urls: [], limit: false }
+  const server = createServer((req, res) => {
+    got.urls.push(req.url)
+    const symbol = decodeURIComponent(/chart\/([^?]+)/.exec(req.url)[1])
+    if (got.limit) { res.writeHead(429); return res.end('Too Many Requests') }
+    if (symbol === 'NOPE') { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ chart: { result: null, error: { code: 'Not Found', description: 'No data found, symbol may be delisted' } } })) }
+    const base = { AAPL: 200, '^GSPC': 6000, 'BTC-USD': 90000 }[symbol] || 50, dir = symbol === '^GSPC' ? -1 : 1
+    const close = Array.from({ length: 78 }, (_, i) => (i === 5 ? null : base * (1 + dir * (i / 78) * 0.025 + Math.sin(i / 4) * 0.004)))
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ chart: { result: [{ meta: { symbol, currency: 'USD', regularMarketPrice: base * (1 + dir * 0.025), chartPreviousClose: base }, timestamp: [], indicators: { quote: [{ close }] } }], error: null } }))
+  })
+  return { url: `http://127.0.0.1:${await listen(server)}`, got, server }
+}
