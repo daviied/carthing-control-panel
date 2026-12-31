@@ -2,6 +2,13 @@
 import { createServer as tls } from 'node:https'
 import { createServer } from 'node:http'
 
+// The rules of Protect 7.1, as github.com/pueblokc/helmsman describes them
+const within = (v, a, b) => typeof v === 'number' && v >= a && v <= b
+const validMove = ({ type, payload: q }) =>
+  type === 'continuous' ? ['x', 'y', 'z'].every((k) => within(q[k], -1000, 1000))
+    : type === 'relative' ? within(q.panPos, -4095, 4095) && within(q.tiltPos, -4095, 4095) && within(q.panSpeed, 0, 1000) && within(q.tiltSpeed, 0, 1000) && q.scale === 'normalized'
+      : false
+
 const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)))
 
 export async function fakeUnifi(identity, jpeg) {
@@ -33,6 +40,7 @@ export async function fakeUnifi(identity, jpeg) {
       if (p.endsWith('/snapshot')) { got.snapshots++; got.last = req.url; return setTimeout(() => { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(typeof jpeg === 'function' ? jpeg(p, got) : jpeg) }, 60) }
       if (p === '/cam1/ptz/preset') return json(200, [{ id: 'a', name: 'Gate', slot: 0, ptz: {} }, { id: 'b', name: 'Front door', slot: 1, ptz: {} }])
       if (p === '/cam1/ptz/position') return json(200, { degree: { pan: 0, tilt: 0, zoom: 1 }, steps: { pan: 1, tilt: 1, zoom: 0, focus: 0 } })
+      if (p === '/cam1/move' && !validMove(JSON.parse(body))) return json(400, { error: 'Invalid request body' })
       if (p === '/cam1/move' || p.startsWith('/cam1/ptz/goto/')) { got.moves.push(p === '/cam1/move' ? JSON.parse(body) : p); return json(200, {}) }
       json(404, {})
     })

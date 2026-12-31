@@ -56,7 +56,7 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 2. In the editor, open **UniFi Protect cameras**. Type the address of the console, the user name, and the password.
 3. Change the type of a page to **Camera page**, or give a button the action **Car Thing: open a camera**.
 
-Tap a camera to make it large. A PTZ camera also shows arrows, zoom, home, and its presets. Hold an arrow to continue the movement. If the camera moves in the wrong direction, use **Reverse** in the editor.
+Tap a camera to make it large. A PTZ camera also shows arrows, zoom, home, and its presets. The camera moves while you hold an arrow or a zoom button. If the camera moves in the wrong direction, use **Reverse** in the editor.
 
 The app shows pictures, not video: some each second for a large camera, and one every few seconds on the camera page. The password is in `protect.json` next to the config, and not in the exported config. The app remembers the certificate of the console, and does not sign in if it changes. Ubiquiti has no official interface for PTZ arrows, so an update of Protect can stop this function.
 

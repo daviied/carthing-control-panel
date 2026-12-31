@@ -52,19 +52,29 @@ try {
 
   core.receive('cp-cam-open', { id: 'cam1' })
   assert.deepEqual((await until(() => of('cp-cam-presets')[0], 'presets')).presets, [{ slot: 0, name: 'Gate' }, { slot: 1, name: 'Front door' }])
-  const ptz = async (p) => { const c = unifi.got.moves.length; core.receive('cp-ptz', { id: 'cam1', ...p }); return until(() => unifi.got.moves[c], JSON.stringify(p)) }
-  const settle = () => until(() => !core.protect.moving.size, 'move')
-  assert.deepEqual(await ptz({ op: 'move', x: 1, y: 0 }), { type: 'relative', payload: { panPos: 587, tiltPos: 0, panSpeed: 10, tiltSpeed: 10, scale: 0 } }); await settle()
-  assert.equal((await ptz({ op: 'move', x: 0, y: -1 })).payload.tiltPos, -540); await settle()
-  assert.equal((await ptz({ op: 'zoom', in: true })).payload.zoomPos, 25); await settle()
-  assert.equal((await ptz({ op: 'move', x: -1, y: 0 })).payload.panPos, -469); await settle()
+  const say = (p) => core.receive('cp-ptz', { id: 'cam1', ...p }), pause = (ms) => new Promise((r) => setTimeout(r, ms))
+  // Sends one press, and returns the commands that the console got. The last one must be a stop.
+  const press = async (p, ms = 50) => {
+    const from = unifi.got.moves.length
+    say(p); await pause(ms); say({ op: 'stop' })
+    await until(() => !core.protect.motors.size, 'stop')
+    const list = unifi.got.moves.slice(from).map((m) => { assert.equal(m.type, 'continuous'); return m.payload })
+    assert.deepEqual(list.pop(), { x: 0, y: 0, z: 0 })
+    return list
+  }
+  assert.deepEqual(await press({ op: 'move', x: 1, y: 0 }), [{ x: 350, y: 0, z: 0 }])
+  assert.deepEqual(await press({ op: 'move', x: 0, y: -1 }), [{ x: 0, y: -350, z: 0 }])
+  assert.deepEqual(await press({ op: 'zoom', in: true }), [{ x: 0, y: 0, z: 500 }])
+  assert.deepEqual(await press({ op: 'zoom', in: false }), [{ x: 0, y: 0, z: -500 }])
   await protect({ op: 'flip', x: true, y: false })
-  assert.equal((await ptz({ op: 'move', x: -1, y: 0 })).payload.panPos, 469); await settle()
-  assert.equal(await ptz({ op: 'goto', slot: 1 }), '/cam1/ptz/goto/1')
-  assert.equal(await ptz({ op: 'goto', slot: -1 }), '/cam1/ptz/goto/-1')
-  const before = unifi.got.moves.length
-  for (let i = 0; i < 20; i++) core.receive('cp-ptz', { id: 'cam1', op: 'move', x: 1, y: 0 })
-  await settle(); assert.equal(unifi.got.moves.length, before + 1)
+  assert.equal((await press({ op: 'move', x: -1, y: 0 }))[0].x, 350)
+  const from = unifi.got.moves.length
+  for (let i = 0; i < 3; i++) { say({ op: 'move', x: 0, y: 1 }); await pause(20); say({ op: 'stop' }); await pause(212) }
+  await until(() => !core.protect.motors.size, 'stop'); assert.equal(unifi.got.moves.slice(from).filter((m) => m.payload.y === 350).length, 3)
+  // The connection to the screen stops during a hold.
+  const lost = Date.now(); say({ op: 'move', x: 1, y: 0 }); await until(() => core.protect.motors.size, 'move'); await until(() => !core.protect.motors.size, 'safety stop')
+  assert.ok(Date.now() - lost < 2000); assert.deepEqual(unifi.got.moves.at(-1).payload, { x: 0, y: 0, z: 0 }); ok('the camera stops when the screen is silent')
+  for (const slot of [1, -1]) { say({ op: 'goto', slot }); await until(() => unifi.got.moves.at(-1) === `/cam1/ptz/goto/${slot}`, 'preset') }
   sent = []; core.receive('cp-ptz', { id: 'cam2', op: 'move', x: 1 }); assert.match((await until(() => of('cp-toast')[0], 'toast')).text, /cannot move/)
   assert.equal(unifi.got.noToken, 0); ok('pan, tilt, zoom, home, presets, and reverse')
 

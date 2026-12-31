@@ -84,10 +84,16 @@ export function buildCameras(grid: HTMLElement, id: string, open: (id: string) =
   box.appendChild(main)
   if (c.ptz) {
     const send = (p: object): void => link.send('cp-ptz', { id: c.id, ...p })
-    // A press moves one step. A hold moves until the finger goes up.
+    // The camera moves until the finger goes up.
     const repeat = (b: HTMLElement, p: object): HTMLElement => {
       let timer = 0
-      const stop = (): void => { clearInterval(timer); timer = 0; b.classList.remove('hit') }
+      const stop = (): void => {
+        if (!timer) return
+        clearInterval(timer)
+        timer = 0
+        b.classList.remove('hit')
+        send({ op: 'stop' })
+      }
       b.addEventListener('pointerdown', () => {
         stop()
         b.classList.add('hit')

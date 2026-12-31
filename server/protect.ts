@@ -12,6 +12,8 @@ interface Range { steps?: { min?: number; max?: number }; degrees?: { min?: numb
 interface Known extends Camera { pan?: Range; tilt?: Range; zoom?: Range; zoomNow: number }
 interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }
 
+interface Motor { x: number; y: number; z: number; start: number; guard?: NodeJS.Timeout; running: boolean; zoomed: boolean }
+
 /** Stops new sign-ins, because UniFi locks a user after many wrong ones. */
 class SignInError extends Error {}
 
@@ -33,7 +35,7 @@ export class Protect {
   private blocked = false // the user must correct the connection first
   private lastRead = 0
   private reading: Promise<void> | null = null
-  private moving = new Set<string>()
+  private motors = new Map<string, Motor>()
   private pictures = new Map<string, Promise<string>>()
 
   /** The password is not in config.json, because users export and share that file. */
@@ -150,7 +152,12 @@ export class Protect {
       if (r.status === 401) { await this.login(); r = await this.send(method, API + path, body) }
       if (r.status === 403) throw new Error('This UniFi user does not have the permission for this')
       if (r.status === 404) throw new Error('The console does not know this function or camera')
-      if (r.status < 200 || r.status > 299) throw new Error(`The console answered with error ${r.status}`)
+      if (r.status < 200 || r.status > 299) {
+        let why = ''
+        try { const d = JSON.parse(r.body.toString()); why = String([d.error, d.message, d.issues?.[0]?.message].filter((v) => typeof v === 'string')[0] || '') } catch { /* no reason in the answer */ }
+        console.warn(`UniFi Protect ${method} ${path.split('?')[0]}: ${r.status}`, r.body.toString().slice(0, 600))
+        throw new Error(`The console answered with error ${r.status}${why ? ': ' + why.slice(0, 120) : ''}`)
+      }
       return r.body
     } catch (e) {
       if (e instanceof SignInError) { this.blocked = true; this.state = 'error'; this.message = e.message; this.onChange() }
@@ -224,27 +231,49 @@ export class Protect {
       setTimeout(() => void this.position(c).catch(() => {}), 4000)
       return
     }
-    // A held button sends many steps. Skip a step while the console works on the last one.
-    if (this.moving.has(c.id)) return
-    this.moving.add(c.id)
+    if (p.op === 'stop') return this.drive(c, 0, 0, 0)
+    const dir = (v: unknown): number => Math.sign(Number(v) || 0)
+    if (p.op === 'zoom') {
+      if (!width(c.zoom?.steps)) throw new Error(`${c.name} cannot zoom`)
+      return this.drive(c, 0, 0, p.in ? 1 : -1)
+    }
+    if (p.op === 'move') return this.drive(c, dir(p.x) * (this.s!.flipX ? -1 : 1), dir(p.y) * (this.s!.flipY ? -1 : 1), 0)
+  }
+
+  /**
+   * Moves like the joystick of the Protect page: the camera moves until it gets a stop. The screen repeats the message
+   * while the user holds a button. Without a new message, this stops the camera, because the console waits 20 seconds.
+   */
+  private async drive(c: Known, x: number, y: number, z: number): Promise<void> {
+    let m = this.motors.get(c.id)
+    if (!m) { if (!x && !y && !z) return; this.motors.set(c.id, m = { x, y, z, start: Date.now(), guard: undefined, running: false, zoomed: false }) }
+    Object.assign(m, { x, y, z })
+    clearTimeout(m.guard)
+    if (x || y || z) m.guard = setTimeout(() => void this.drive(c, 0, 0, 0).catch(() => {}), 1000)
+    if (m.running) return // the loop below uses the new values
+    m.running = true
+    const moving = (): boolean => !!(m.x || m.y || m.z), send = (vx: number, vy: number, vz: number): Promise<Buffer> => this.call('POST', `/cameras/${c.id}/move`, { type: 'continuous', payload: { x: vx, y: vy, z: vz } })
+    const range = width(c.zoom?.steps), most = Math.max(1, c.zoom?.ratio || 1)
+    const factor = range ? Math.max(1, 1 + ((c.zoomNow - (c.zoom?.steps?.min || 0)) / range) * (most - 1)) : 1
+    const stop = async (): Promise<void> => { for (let i = 0; ; i++) try { await send(0, 0, 0); return } catch (e) { if (i === 2) throw e } }
     try {
-      const min = c.zoom?.steps?.min || 0, range = width(c.zoom?.steps), most = Math.max(2, c.zoom?.ratio || 22)
-      const factor = range ? 1 + ((c.zoomNow - min) / range) * (most - 1) : 1
-      if (p.op === 'zoom') {
-        if (!range) throw new Error(`${c.name} cannot zoom`)
-        const next = Math.max(1, Math.min(most, p.in ? factor * 1.25 : factor / 1.25))
-        const zoomPos = Math.round(min + ((next - 1) / (most - 1)) * range)
-        await this.call('POST', `/cameras/${c.id}/move`, { type: 'zoom', payload: { zoomPos, zoomSpeed: 100 } })
-        c.zoomNow = zoomPos
-      } else if (p.op === 'move') {
-        // About 6 degrees, and less when the camera is zoomed in. Without data from the camera, use the values of the G4 PTZ.
-        const step = (dir: unknown, r: Range | undefined, def: number, flip: boolean): number => {
-          const k = width(r?.steps) && width(r?.degrees) ? width(r?.steps) / width(r?.degrees) : def
-          return Math.max(-4095, Math.min(4095, Math.round(Math.sign(Number(dir) || 0) * (flip ? -1 : 1) * Math.max(1, (6 / factor) * k)))) || 0
-        }
-        const panPos = step(p.x, c.pan, 98, this.s!.flipX), tiltPos = step(p.y, c.tilt, 89, this.s!.flipY)
-        if (panPos || tiltPos) await this.call('POST', `/cameras/${c.id}/move`, { type: 'relative', payload: { panPos, tiltPos, panSpeed: 10, tiltSpeed: 10, scale: 0 } })
+      // The outer loop is for a new press during the stop.
+      while (moving()) {
+        m.start = Date.now()
+        try {
+          while (moving()) {
+            // Slow at the start and when zoomed in, for small corrections.
+            const speed = Math.round((Date.now() - m.start < 1000 ? 350 : 700) / Math.sqrt(factor))
+            if (m.z) m.zoomed = true
+            await send(m.x * speed, m.y * speed, m.z * 500)
+            await new Promise((r) => setTimeout(r, 200)) // a short tap also moves a little
+          }
+        } finally { await stop() }
       }
-    } finally { this.moving.delete(c.id) }
+    } finally {
+      clearTimeout(m.guard)
+      this.motors.delete(c.id)
+      if (m.zoomed) setTimeout(() => void this.position(c).catch(() => {}), 500)
+    }
   }
 }
