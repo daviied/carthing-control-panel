@@ -2,7 +2,7 @@
 import { ipcRenderer } from 'electron'
 import { GRID_H, GRID_W, MotionFinder } from '../shared/motion'
 
-const W = 800, H = 480, FPS = 20
+let W = 800, H = 480, fps = 30
 declare const MediaStreamTrackProcessor: new (o: { track: MediaStreamTrack; maxBufferSize?: number }) => { readable: ReadableStream<VideoFrame> }
 
 let frame: VideoFrame | null = null // the newest one
@@ -17,9 +17,9 @@ const finder = new MotionFinder()
 const out = new OffscreenCanvas(W, H), ctx = out.getContext('2d', { alpha: false })!
 const small = new OffscreenCanvas(GRID_W, GRID_H), look = small.getContext('2d', { alpha: false, willReadFrequently: true })!
 
-/** The Car Thing sets the speed: at most two pictures are on the way. */
+/** The Car Thing sets the speed: only some pictures are on the way. */
 async function pump(): Promise<void> {
-  if (!frame || !fresh || busy || flying > 1 || performance.now() - sent < 1000 / FPS - 4) return
+  if (!frame || !fresh || busy || flying >= (fps > 30 ? 4 : fps > 20 ? 3 : 2) || performance.now() - sent < 1000 / fps - 5) return
   busy = true
   fresh = false
   try {
@@ -30,9 +30,10 @@ async function pump(): Promise<void> {
     ctx.drawImage(frame, a.x * fw, a.y * fh, sw, sh, 0, 0, w, h)
     sent = performance.now()
     flying++
-    const blob = await out.convertToBlob({ type: 'image/jpeg', quality: 0.6 })
+    const blob = await out.convertToBlob({ type: 'image/jpeg', quality: fps > 30 ? 0.5 : 0.6 })
     ipcRenderer.send('video-frame', new Uint8Array(await blob.arrayBuffer()))
   } catch (e) { flying = Math.max(0, flying - 1); console.warn('Video:', (e as Error).message) } finally { busy = false }
+  void pump()
 }
 
 function search(f: VideoFrame): void {
@@ -48,8 +49,10 @@ function search(f: VideoFrame): void {
 
 ipcRenderer.on('start', async (_e, id: string) => {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 1920, maxHeight: 1200, maxFrameRate: FPS } } } as any)
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 1920, maxHeight: 1200, maxFrameRate: 60 } } } as any)
     const track = stream.getVideoTracks()[0]
+    tracks = track
+    limit()
     const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader()
     ipcRenderer.send('video-on')
     for (;;) {
@@ -64,7 +67,10 @@ ipcRenderer.on('start', async (_e, id: string) => {
     ipcRenderer.send('video-end', '')
   } catch (e) { ipcRenderer.send('video-end', (e as Error).message || 'The window cannot be copied') }
 })
+let tracks: MediaStreamTrack | null = null
+const limit = (): void => { void tracks?.applyConstraints({ frameRate: { max: fps } }).catch((e) => console.warn('Video:', e.message)) }
+ipcRenderer.on('rate', (_e, n: number) => { fps = n; W = n > 30 ? 640 : 800; H = n > 30 ? 384 : 480; fresh = true; limit(); void pump() })
 ipcRenderer.on('ack', () => { flying = Math.max(0, flying - 1); void pump() })
 ipcRenderer.on('fresh', () => { flying = 0; fresh = true; void pump() })
 ipcRenderer.on('crop', (_e, all: boolean) => { whole = all; finder.reset(); fresh = true; void pump() })
-setInterval(() => { if (flying && performance.now() - sent > 2000) flying = 0; void pump() }, 40)
+setInterval(() => { if (flying && performance.now() - sent > 2000) flying = 0; void pump() }, 15)

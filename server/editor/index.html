@@ -26,10 +26,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; pa
 #device-bar .state { margin-right: auto; font-weight: 600; } #device-bar .state::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; background: var(--c); }
 #device-bar input[type=range] { width: 130px; margin: 0 0 0 8px; padding: 0; vertical-align: middle; accent-color: var(--hot); }
 #updates { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; padding: 12px 14px; } #updates summary { cursor: pointer; font-weight: 600; } #updates p { margin-top: 8px; } #updates .bad { color: var(--bad); } #updates .row > input { flex: 1; min-width: 180px; margin: 0; } #updates ol { margin: 6px 0 0 20px; color: var(--dim); font-size: 13.5px; } #updates a { color: var(--hot); }
-:is(#remote, #protect, #claude) { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } :is(#remote, #protect, #claude)[hidden] { display: none; }
-:is(#remote, #protect, #claude) summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } :is(#remote, #protect, #claude) .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
-:is(#remote, #protect, #claude) h3 { font-size: 15px; margin: 6px 0; } :is(#remote, #protect, #claude) p { margin: 6px 0; } :is(#remote, #protect, #claude) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } :is(#remote, #protect, #claude) .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
-:is(#remote, #protect, #claude) .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } :is(#remote, #protect, #claude) .bad { color: #ff6b5e; } :is(#remote, #protect, #claude) .dot { color: #59616d; } :is(#remote, #protect, #claude) .dot.on { color: #4cd787; }
+:is(#remote, #protect, #claude, #browser) { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } :is(#remote, #protect, #claude, #browser)[hidden] { display: none; }
+:is(#remote, #protect, #claude, #browser) summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } :is(#remote, #protect, #claude, #browser) .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
+:is(#remote, #protect, #claude, #browser) h3 { font-size: 15px; margin: 6px 0; } :is(#remote, #protect, #claude, #browser) p { margin: 6px 0; } :is(#remote, #protect, #claude, #browser) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } :is(#remote, #protect, #claude, #browser) .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
+:is(#remote, #protect, #claude, #browser) .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } :is(#remote, #protect, #claude, #browser) .bad { color: #ff6b5e; } :is(#remote, #protect, #claude, #browser) .dot { color: #59616d; } :is(#remote, #protect, #claude, #browser) .dot.on { color: #4cd787; }
 #notes { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
 #notes p { background: #2b2414; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
 /* Same shape as the Car Thing screen */
@@ -100,6 +100,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 <details id="remote" hidden></details>
 <details id="updates" hidden></details>
 <details id="protect"></details>
+<details id="browser" hidden></details>
 <details id="claude" hidden></details>
 <div id="notes"></div>
 <main>
@@ -696,6 +697,26 @@ function protectView(p) {
         ...(p.cameras.some((c) => c.ptz) ? [['flipX', 'Reverse left and right'], ['flipY', 'Reverse up and down']].map(([k, text]) => h('p', {}, h('label', {}, h('input', { type: 'checkbox', checked: p[k], onchange: (e) => set({ op: 'flip', x: p.flipX, y: p.flipY, [k === 'flipX' ? 'x' : 'y']: e.target.checked }) }), ' ' + text))) : []))))
 }
 
+// ---- browser extension (desktop app only)
+let browserDrawn = ''
+function browserView(b, set) {
+  const box = $('browser'), key = JSON.stringify(b)
+  if (key === browserDrawn) return
+  browserDrawn = key; box.hidden = false
+  box.replaceChildren(
+    h('summary', {}, 'Video from a browser tab: ' + (b.online ? 'connected' : 'not connected')),
+    h('div', { className: 'cols' },
+      h('div', {},
+        h('p', {}, h('span', { className: 'dot' + (b.online ? ' on' : '') }, '● '), b.online ? 'The browser extension is connected.' : 'Without the browser extension, "Watch here" copies the window that you see on the computer.'),
+        h('div', { className: 'row' }, h('button', { className: b.online ? '' : 'main', onclick: () => set({ browser: 'folder' }) }, b.folder ? 'Open the extension folder' : 'Make the extension folder')),
+        b.folder ? h('p', { className: 'hint' }, b.folder) : ''),
+      h('div', {},
+        h('p', { className: 'hint' }, '1. Click the button. A folder with the extension opens.'),
+        h('p', { className: 'hint' }, '2. In Chrome, Edge, Brave, or Chromium, open chrome://extensions and set "Developer mode" to on.'),
+        h('p', { className: 'hint' }, '3. Click "Load unpacked" and select the folder "Car Thing browser extension". Keep this folder.'),
+        h('p', { className: 'hint' }, 'Then the video continues on the Car Thing when you open a different tab. Firefox is not supported.'))))
+}
+
 // ---- Claude chats (desktop app only)
 let claudeDrawn = ''
 function claudeView(c, set) {
@@ -764,6 +785,7 @@ function deviceBar() {
     remoteView(d.remote, set)
     updateView(d.update, d.version, set)
     claudeView(d.claude, set)
+    browserView(d.browser, set)
     state.textContent = d.message
     state.style.setProperty('--c', { ready: '#4cd787', working: '#ffb02e', waiting: '#59616d' }[d.state] || '#ff6b5e')
     if (document.activeElement !== range) range.value = d.brightness

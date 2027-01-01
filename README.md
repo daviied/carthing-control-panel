@@ -52,13 +52,27 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 
 ## Watch a video on the Car Thing
 
-On the music screen, tap **Watch here**. The app looks for the window that plays the video, and copies it to the Car Thing. If it is not sure, select the window from the list. Tap the picture for pause, seek, **Whole window**, and **Other window**.
+On the music screen, tap **Watch here**. Tap the picture for pause, seek, the speed, and **Other window**. The sound stays on the computer, because the Car Thing has no speaker.
 
-- It is a copy. Keep the window open on the computer. It can be behind other windows, but not minimized.
-- The sound stays on the computer, because the Car Thing has no speaker.
-- The app finds the video in a web page by its movement. If you scroll the page, tap **Whole window** and then **Only the video** to search again. A picture-in-picture window always works best.
-- Services with copy protection, such as Netflix, can show a black picture.
+There are two methods. The app selects the best one.
+
+**From a browser tab** (Chrome, Edge, Brave, or Chromium). You can open a different tab, and the video continues on the Car Thing. This needs the extension one time:
+
+1. In the editor, open **Video from a browser tab** and click **Make the extension folder**.
+2. In the browser, open `chrome://extensions` and set **Developer mode** to on.
+3. Click **Load unpacked** and select the folder **Car Thing browser extension**. Keep this folder. App updates also update it.
+
+The extension asks for access to all sites, because a video can be on each site. It looks at the tabs only after you tap **Watch here** or **Other window**, and sends the pictures only to this app.
+
+**From a window** (all other programs, and Firefox). The app copies the window and cuts out the part that moves.
+
+- Keep the window open. It can be behind other windows, but not minimized, and the tab with the video must be in front.
+- If you scroll the page, tap **Whole window** and then **Only the video** to search again.
 - Ubuntu with Wayland asks you to select the window on the computer each time.
+
+**Speed:** tap the **fps** button to select 20, 30, or 60 pictures each second. It shows the real speed and the limit. 60 uses a smaller picture. If the real speed stays low, use a lower limit.
+
+Services with copy protection, such as Netflix, can show a black picture.
 
 ## Claude chats
 

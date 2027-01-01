@@ -59,6 +59,9 @@ try {
   if (process.env.SAVE) writeFileSync(process.env.SAVE, frames.at(-1).d)
   const n = frames.length; await sleep(3000); const fps = (frames.length - n) / 3
   console.log(`     ${fps.toFixed(1)} pictures each second, ${Math.round(video.d.length / 1024)} KB`); assert.ok(fps > 5)
+  say('rate', { rate: 60 }); await until(() => state.rate === 60 && frames.at(-1).size[0] === 640, '60 pictures each second'); await sleep(500)
+  const m = frames.length; await sleep(3000); console.log(`     limit 60: ${((frames.length - m) / 3).toFixed(1)} pictures each second`); assert.ok((frames.length - m) / 3 > 8)
+  say('rate', { rate: 20 }); await until(() => state.rate === 20 && frames.at(-1).size[0] === 800, '20'); ok('changes the speed')
   say('whole', { on: true }); await until(() => frames.at(-1).size[1] === 480, 'whole window'); assert.equal(state.whole, true); ok('shows the whole window')
   answer = false; await sleep(300); const k = frames.length; await sleep(1500); assert.ok(frames.length - k <= 3, `${frames.length - k} pictures`); ok('waits for a slow screen')
   clearInterval(keep); const t = Date.now(); await until(() => state.state === 'off', 'stop', 20000); assert.ok(Date.now() - t > 8000)

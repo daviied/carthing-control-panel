@@ -123,11 +123,12 @@ svg { display: block; width: 100%; height: 100%; }
 #video .bar { position: absolute; left: 0; right: 0; display: none; align-items: center; padding: 10px; background: rgba(12, 14, 17, .82); }
 #video .top { top: 0; } #video .bottom { bottom: 0; }
 #video.controls .bar, #video.list .top, #video.waiting .top, #video.starting .top { display: flex; }
-#video:not(.on) .bottom, #video:not(.on) .whole, #video.list .other, #video.waiting .other, #video.starting .other { display: none !important; }
+#video:not(.on) .bottom, #video:not(.on) .rate, #video:not(.on) .whole, #video.list .other, #video.waiting .other, #video.starting .other { display: none !important; }
 #video .k { flex: none; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 21px; font-weight: 700; }
 #video .k svg { width: 34px; height: 34px; }
 #video .t { flex: none; margin-left: 8px; padding: 18px 16px; border-radius: 12px; background: #2a3038; font-size: 17px; font-weight: 600; }
 #video .k:active, #video .t:active { opacity: .6; }
+#video .rate { min-width: 112px; text-align: center; font-variant-numeric: tabular-nums; }
 #video .name { flex: 1; min-width: 0; font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
 #video .seek { flex: 1; padding: 26px 12px; }
 #video .line { height: 10px; border-radius: 5px; background: #4a515b; overflow: hidden; }

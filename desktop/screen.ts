@@ -13,6 +13,7 @@ export class Screen {
     server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
       const url = new URL(req.url || '/', 'http://localhost')
       const given = Buffer.from(url.searchParams.get('token') || ''), want = Buffer.from(this.token)
+      if (url.pathname === '/browser') return // see browser.ts
       if (url.pathname !== '/screen' || given.length !== want.length || !timingSafeEqual(given, want)) return socket.destroy()
       this.wss.handleUpgrade(req, socket, head, (ws) => {
         ws.on('error', () => {})

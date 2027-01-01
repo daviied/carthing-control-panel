@@ -160,6 +160,7 @@ export interface DeviceStatus {
   remote: RemoteStatus
   update: UpdateStatus
   claude: ClaudeStatus
+  browser: BrowserStatus
 }
 
 export interface UpdateStatus {
@@ -199,7 +200,13 @@ export interface VideoState {
   /** Show the full window, not only the video in it */
   whole?: boolean
   windows?: { id: string; name: string; image: string }[]
+  /** Most pictures each second */
+  rate?: number
+  /** Only for a video from a browser tab */
+  media?: { position: number; duration: number; playing: boolean }
 }
+export const VIDEO_RATES = [20, 30, 60]
+export interface BrowserStatus { online: boolean; folder: string }
 
 /** A Claude chat on the Car Thing */
 export interface ClaudeState {

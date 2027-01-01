@@ -20,6 +20,11 @@ await build({ entryPoints: ['desktop/main.ts'], bundle: true, platform: 'node', 
 // The hidden window that copies a video
 await build({ entryPoints: ['desktop/capture.ts'], bundle: true, platform: 'browser', target: 'chrome140', format: 'cjs', outfile: `${out}/capture.cjs`, external: ['electron'] })
 writeFileSync(`${out}/capture.html`, '<!doctype html><meta charset="utf-8"><title>Car Thing Control Panel: video</title>')
+// The browser extension
+mkdirSync(`${out}/extension`)
+for (const f of ['background.js', 'page.js']) copyFileSync(`extension/${f}`, `${out}/extension/${f}`)
+copyFileSync('desktop/icon.png', `${out}/extension/icon.png`)
+writeFileSync(`${out}/extension/manifest.json`, JSON.stringify({ ...JSON.parse(readFileSync('extension/manifest.json', 'utf8')), version }, null, 2))
 copyFileSync('desktop/icon.png', `${out}/icon.png`)
 writeFileSync(`${out}/package.json`, JSON.stringify({
   name: 'carthing-control-panel', desktopName: 'carthing-control-panel.desktop', productName: 'Car Thing Control Panel', version, main: 'main.cjs', private: true,

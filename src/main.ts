@@ -4,7 +4,7 @@ import { view } from '../shared/vars'
 import { iconSvg } from '../shared/icons'
 import { buildCameras, forgetPresets, onCameras } from './cameras'
 import { claudeOpen, closeClaude, openClaude } from './claude'
-import { closeVideo, openVideo, videoOpen, videoTick } from './video'
+import { closeVideo, openVideo, videoOpen, videoTick, videoToggle } from './video'
 import './style.css'
 
 const send = link.send
@@ -353,6 +353,7 @@ document.addEventListener('keydown', (e) => {
   if (digit) go(+digit[1] - 1)
   else if (e.code === 'KeyM') setMusic(!showMusic)
   else if (e.code === 'Escape') { if (camera !== null) closeCamera(); else if (showMusic) setMusic(false); else go(0) }
+  else if (videoToggle()) { /* the tab gets it */ }
   else if (showMusic) (document.querySelector('.play') as HTMLElement).click()
   else muteDial()
 })

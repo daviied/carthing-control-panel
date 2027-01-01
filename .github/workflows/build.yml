@@ -43,6 +43,12 @@ jobs:
         timeout-minutes: 3
       - run: xvfb-run -a node scripts/test-claude.mjs /usr/bin/carthing-control-panel
         timeout-minutes: 3
+      - name: Test the browser extension
+        run: |
+          CHROME=$(npx -y @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/chrome" | tail -1 | cut -d' ' -f2-)
+          export CHROME
+          xvfb-run -a node scripts/test-browser.mjs /usr/bin/carthing-control-panel
+        timeout-minutes: 5
       - name: Test real key input
         run: sudo modprobe uinput && sudo chmod 666 /dev/uinput && node scripts/test-keys.mjs
         timeout-minutes: 2
@@ -79,6 +85,11 @@ jobs:
         timeout-minutes: 3
       - run: node scripts/test-claude.mjs "$env:APP"
         timeout-minutes: 3
+      - name: Test the browser extension
+        run: |
+          $env:CHROME = ((npx -y "@puppeteer/browsers" install chrome@stable --path "$env:RUNNER_TEMP\chrome") | Select-Object -Last 1) -replace '^\S+ ', ''
+          node scripts/test-browser.mjs "$env:APP"
+        timeout-minutes: 5
       - name: Test an update
         run: node scripts/test-update.mjs "$env:APP" v99-setup.exe "powershell -NoProfile -Command (Get-Item '$env:APP').VersionInfo.ProductVersion"
         env: { REQUIRE_VERSION: '1' }
