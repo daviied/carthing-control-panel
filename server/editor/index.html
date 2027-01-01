@@ -708,7 +708,7 @@ function browserView(b, set) {
     h('div', { className: 'cols' },
       h('div', {},
         h('p', {}, h('span', { className: 'dot' + (b.online ? ' on' : '') }, '● '), b.online ? 'The browser extension is connected.' : 'Without the browser extension, "Watch here" copies the window that you see on the computer.'),
-        h('div', { className: 'row' }, h('button', { className: b.online ? '' : 'main', onclick: () => set({ browser: 'folder' }) }, b.folder ? 'Open the extension folder' : 'Make the extension folder')),
+        h('div', { className: 'row' }, h('button', { className: b.online ? '' : 'main', onclick: () => set({ browser: 'open' }) }, b.folder ? 'Open the extension folder' : 'Make the extension folder')),
         b.folder ? h('p', { className: 'hint' }, b.folder) : ''),
       h('div', {},
         h('p', { className: 'hint' }, '1. Click the button. A folder with the extension opens.'),

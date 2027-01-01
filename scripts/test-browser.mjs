@@ -41,7 +41,7 @@ try {
   const device = async (change) => (await fetch(url + '/api/device', { headers: { 'x-control-panel': '1' }, ...(change ? { method: 'POST', body: JSON.stringify(change) } : {}) })).json()
   for (const origin of [undefined, 'https://example.com', 'chrome-extension://abc']) assert.equal(await new Promise((r) => { const w = new WebSocket(`${wsUrl}/browser`, { origin }); w.on('open', () => r('open')); w.on('error', () => r('refused')) }), 'refused')
   ok('accepts only its own extension')
-  folder = (await device({ browser: 'folder' })).browser.folder
+  folder = (await device({ browser: 'copy' })).browser.folder
   const ws = new WebSocket(`${wsUrl}/screen?token=tok`), frames = []
   const say = (op, more = {}) => ws.send(JSON.stringify({ type: 'cp-video', payload: { op, ...more } }))
   ws.on('message', (d, binary) => { if (binary) { frames.push(sizeOf(d)); say('ack'); return } const m = JSON.parse(d); if (m.type === 'cp-video') state = m.payload })

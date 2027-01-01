@@ -198,7 +198,7 @@ async function main(): Promise<void> {
         if (change?.remote) await remote.command(change.remote)
         if (change?.update) await updater.command(change.update)
         if (change?.claude) await claude.command(change.claude)
-        if (change?.browser === 'folder') shell.showItemInFolder(join(browser.copy(), 'manifest.json'))
+        if (change?.browser) { const folder = browser.copy(); if (change.browser === 'open') void shell.openPath(folder) }
         if (change?.restart) await car.restartScreen()
         return status()
       }
