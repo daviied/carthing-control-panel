@@ -8,6 +8,7 @@ export const VARS: [string, string][] = [
   ['title', 'Song title'], ['artist', 'Artist'], ['album', 'Album'], ['playing', 'Music plays (yes / no)'],
   ['volume', 'Main volume'], ['muted', 'Main volume is muted (yes / no)'],
   ['mic_volume', 'Microphone volume'], ['mic_muted', 'Microphone is muted (yes / no)'],
+  ['unifi:internet', 'UniFi: Internet (Online / Offline)'], ['unifi:latency', 'UniFi: Internet latency'], ['unifi:down', 'UniFi: Internet download speed'], ['unifi:up', 'UniFi: Internet upload speed'], ['unifi:clients', 'UniFi: number of clients'],
   ['output', 'Audio output'], ['step', 'Step of this button'], ['result', 'Command output of this button']
 ]
 
@@ -41,6 +42,7 @@ export function readVar(name: string, c: Ctx): string | number | null {
   const own = /^(project|chat):([1-6])$/.exec(name)
   if (own) { const p = (c.state.projects || [])[+own[2] - 1]; return p ? (own[1] === 'chat' ? p.chat : p.name) || null : null }
   if (build) { const auto = /^auto([1-6])$/.exec(build[2]), b = (c.state.builds || {})[auto ? (c.state.projects || [])[+auto[1] - 1]?.repo || '' : build[2]]; return b ? (build[1] ? b.title : b.status) : null }
+  if (/^unifi:/.test(name)) return (c.state.unifi || {})[name.slice(6)] ?? null
   if (/^macro:/.test(name)) return yes(c.state.loops.indexOf(name.slice(6)) >= 0)
   if (/^my:/.test(name)) { const v = c.state.vars[name.slice(3)]; return v === undefined ? null : v }
   switch (name) {
@@ -66,7 +68,7 @@ const UNITS: Record<string, string> = { cpu: '%', ram: '%', gpu: '%', temp: '°'
 const isPercent = (n: string): boolean => /^(cpu|ram|gpu|temp|volume|mic_volume)$|^volume:/i.test(n)
 
 const withUnit = (name: string, v: string | number): string =>
-  /^stock_change:/.test(name) ? `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` : `${v}${UNITS[name] || ''}`
+  /^stock_change:/.test(name) ? `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` : name === 'unifi:latency' ? `${v} ms` : `${v}${UNITS[name] || ''}`
 
 export const expand = (text: string, c: Ctx): string => text.replace(/\$\(([^()]{1,120})\)/g, (_, n) => {
   const v = readVar(n.trim(), c)

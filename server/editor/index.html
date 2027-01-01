@@ -158,6 +158,7 @@ const TYPES = {
   music: ['Car Thing: open the music screen', {}, 'music', 'Music'],
   claude: ['Car Thing: open a Claude chat', { chat: '' }, 'message-circle', 'Claude'],
   build: ['GitHub build: progress or page', { repo: '', view: 'progress' }, 'git-branch', 'Build'],
+  unifi: ['UniFi Network: WiFi, client, port, rule', { item: '', op: 'toggle' }, 'network', 'UniFi'],
   camera: ['Car Thing: open a camera', { camera: '' }, 'cctv', 'Cameras'],
   setvar: ['Set a variable', { name: '', mode: 'toggle', value: '' }, 'star', 'Variable'],
   macro: ['Run a macro', { macro: '', mode: 'times', times: 1 }, 'zap', 'Macro'],
@@ -173,6 +174,8 @@ const PRESETS = [
   ['Next audio output', { type: 'output', device: 'next' }, 'headphones', 'Next output'], ['Lock', { type: 'system', cmd: 'lock' }, 'lock', 'Lock'],
   ['GitHub build: press shows the progress', { type: 'build', repo: '', view: 'progress' }, 'git-branch', 'Build'], ['GitHub build: press opens the page', { type: 'build', repo: '', view: 'page' }, 'git-branch', 'Build'],
   ['Newest project: build', { type: 'build', repo: 'auto1', view: 'progress' }, 'git-branch', '$(project:1)'], ['Newest project: Claude chat', { type: 'claude', chat: 'auto1' }, 'message-circle', '$(chat:1)'], ['Stock price', { type: 'stock', symbol: 'AAPL' }, 'none', 'AAPL $(stock_change:AAPL)'], ['Claude', { type: 'claude', chat: '' }, 'message-circle', 'Claude'], ['Camera', { type: 'camera', camera: '' }, 'cctv', 'Cameras'],
+  ['UniFi: turn something on or off, or restart', { type: 'unifi', item: '', op: 'toggle' }, 'network', 'UniFi'], ['UniFi: Internet status', { type: 'unifi', item: 'internet' }, 'globe', 'Internet $(unifi:latency)'],
+  ['UniFi: Internet speed', { type: 'unifi', item: 'down' }, 'download', '↑ $(unifi:up)'], ['UniFi: number of clients', { type: 'unifi', item: 'clients' }, 'users', 'Clients'],
   ['Clock', { type: 'monitor', metric: 'clock' }, 'clock', 'Clock'], ['CPU load', { type: 'monitor', metric: 'cpu' }, 'cpu', 'CPU'], ['Memory use', { type: 'monitor', metric: 'ram' }, 'memory-stick', 'Memory'],
   ['GPU load', { type: 'monitor', metric: 'gpu' }, 'gpu', 'GPU'], ['CPU temperature', { type: 'monitor', metric: 'temp' }, 'thermometer', 'CPU temp'], ['Network speed', { type: 'monitor', metric: 'net' }, 'network', 'Network']
 ]
@@ -399,6 +402,17 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
     case 'build': return [repoList(), field('Repository', h('input', { value: a.repo, placeholder: 'owner/name', maxLength: 150, spellcheck: false, onchange: (e) => { a.repo = e.target.value = cleanRepo(e.target.value); changed() } }), 'owner/name. auto1 is your newest project, and auto2 is the next one.'),
       field('Function', select(a.view, [['progress', 'Show the progress on the Car Thing'], ['page', 'Open the repository on the computer'], ['builds', 'Open the list of builds on the computer']], (v) => { a.view = v; changed(false) }))]
     case 'claude': return [field('Chat', select(a.chat, [['', 'The list of chats'], ...AUTO.map((n) => ['auto' + n, n === 1 ? 'Automatic: newest project' : `Automatic: project ${n}`]), ...(S.device?.claude.chats || []).map((c) => [c.id, c.name])], (v) => { a.chat = v; onpick(/^auto/.test(v) ? `$(chat:${v[4]})` : S.device?.claude.chats.find((c) => c.id === v)?.name || 'Claude', null); changed() }), S.device ? 'Add chats in "Claude chats" at the top of this page' : 'Only in the desktop app')]
+    case 'unifi': {
+      const kind = a.item.split('/')[0], what = { client: ['Block, or allow again', 'Allow', 'Block'], port: ['Turn power on or off', 'Turn power on', 'Turn power off'] }[kind] || ['Turn on or off', 'Turn on', 'Turn off']
+      const ops = kind === 'device' ? [['restart', 'Restart']] : [['toggle', what[0]], ['on', what[1]], ['off', what[2]], ...(kind === 'port' ? [['cycle', 'Turn power off and on again']] : [])]
+      return [unifiPicker(a.item, (v, x) => {
+        const old = a.item, t = cur().tiles.find((y) => y.id === sel)
+        a.item = v
+        const k = v.split('/')[0]; if (k !== kind) a.op = k === 'device' ? 'restart' : 'toggle'
+        if (t && [...t.steps.flat(), ...t.hold].includes(a) && t.show === 'unifi:' + old) moveUnifi(t, old, v, x)
+        else { onpick(unifiLabel(x), UNIFI[k]?.[1]); redraw() }
+      }), ...(a.item ? [field('Function', select(a.op, ops, (v) => { a.op = v; changed(false) }))] : [])]
+    }
     case 'camera': return [field('Camera', select(a.camera, [['', 'All cameras'], ...S.protect.cameras.map((c) => [c.id, c.name])], (v) => { a.camera = v; onpick(S.protect.cameras.find((c) => c.id === v)?.name || 'Cameras', null); changed() }), S.protect.state === 'off' ? 'Connect UniFi Protect at the top of this page first' : null)]
     case 'page': return [field('Page', select(a.page, [['next', 'Next page'], ['prev', 'Previous page'], ...cfg.pages.map((p) => [p.id, p.name])], (v) => { a.page = v; changed(false) }))]
     case 'setvar': return [field('Variable name', h('input', { value: a.name, maxLength: 30, spellcheck: false, placeholder: 'recording', oninput: (e) => { a.name = e.target.value.replace(/[^\p{L}\p{N}_-]/gu, '_'); changed(false) }, onchange: (e) => { e.target.value = a.name; drawSide() } }), 'Your own value. Show it or use it in rules. It is empty after a restart of the app.'),
@@ -408,6 +422,38 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
     default: return []
   }
 }
+// ---- UniFi Network. The list is large, so the page gets it only when it is necessary.
+const UNIFI = { wifi: ['WiFi', 'wifi'], client: ['Clients', 'monitor'], device: ['UniFi devices', 'router'], port: ['Ports with power (PoE)', 'plug'], rule: ['Rules and port forwards', 'shield'] }
+let unifiAt = 0
+function loadUnifi(force) {
+  if (!force && Date.now() - unifiAt < 60000) return
+  unifiAt = Date.now()
+  api('GET', 'unifi').then((u) => { S.unifi = u }, (e) => { S.unifi = { items: [], message: e.message } }).then(() => { if (!$('side').contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') drawSide() })
+}
+const unifiItem = (id) => S.unifi?.items.find((x) => x.id === id)
+const unifiLabel = (x) => x ? (x.kind === 'rule' ? x.name.replace(/ \([^()]*\)$/, '') : x.name) : 'UniFi'
+function unifiPicker(value, onpick) {
+  loadUnifi()
+  const list = S.unifi?.items || [], opt = (x) => h('option', { value: x.id, selected: x.id === value }, x.name + (x.value ? ` · ${x.value}` : ''))
+  const box = h('select', { onchange: (e) => onpick(e.target.value, unifiItem(e.target.value)) }, h('option', { value: '', selected: !value, disabled: true }, S.unifi ? 'Select…' : 'Loading…'),
+    value && !unifiItem(value) ? h('option', { value, selected: true }, S.unifi ? 'Not found now' : 'Loading…') : null,
+    Object.entries(UNIFI).filter(([k]) => list.some((x) => x.kind === k)).map(([k, [name]]) => h('optgroup', { label: name }, list.filter((x) => x.kind === k).map(opt))))
+  return h('div', {}, field('UniFi item', box, S.unifi?.message || null), h('button', { type: 'button', onclick: () => { S.unifi = null; loadUnifi(true); drawSide() } }, 'Read the list again'))
+}
+// The text, the icon, the rules, and the actions of the preset use the item also.
+function moveUnifi(t, old, now, x) {
+  const k = now.split('/')[0], was = old.split('/')[0], names = ['', 'UniFi', unifiLabel(unifiItem(old))]
+  t.show = 'unifi:' + now
+  if (names.includes(t.label)) t.label = unifiLabel(x)
+  if (!t.image && (t.icon === 'network' || t.icon === UNIFI[was]?.[1])) t.icon = UNIFI[k]?.[1] || t.icon
+  for (const r of t.rules) if (r.name === 'unifi:' + old) r.name = 'unifi:' + now
+  for (const a of [...t.steps.flat(), ...t.hold]) if (a.type === 'unifi' && (a.item === old || a.item === now)) { a.item = now; if (k !== was) a.op = k === 'device' ? 'restart' : 'toggle' }
+  if (k === 'port' && !t.hold.length) t.hold = [{ type: 'unifi', item: now, op: 'cycle' }]
+  else if (was === 'port') t.hold = t.hold.filter((a) => a.type !== 'unifi')
+  // A restart or no power can stop the work of other people, so one tap is not sufficient.
+  if (k === 'device' || k === 'port') t.confirm = true; else if (was === 'device' || was === 'port') delete t.confirm
+  redraw()
+}
 const AUTO = [1, 2, 3, 4, 5, 6]
 const repoList = () => h('datalist', { id: 'repos' }, [...AUTO.map((n) => 'auto' + n), ...S.github.repos].map((n) => h('option', { value: n })))
 const cleanRepo = (v) => v.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/^([^/@]+\/[^/@]+?)(\.git)?(\/[^@]*)?(@.*)?$/, '$1$4').replace(/[^\w./@-]/g, '')
@@ -416,7 +462,9 @@ const varOptions = () => {
   const mine = new Set([...cfg.pages.flatMap((p) => p.tiles).flatMap((t) => [...t.steps.flat(), ...t.hold]), ...cfg.macros.flatMap((m) => m.actions)].filter((a) => a.type === 'setvar' && a.name).map((a) => a.name))
   const stocks = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bstock(?:_change)?:([A-Za-z0-9.^=-]{1,20})/g)].map((m) => m[1].toUpperCase()))
   const builds = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bbuild(?:_title)?:(auto[1-6]|[\w.-]+\/[\w.-]+(?:@[\w./-]+)?)/g)].map((m) => m[1]))
-  return [...S.vars, ...[...builds].flatMap((n) => [['build:' + n, `GitHub build: ${n}`], ['build_title:' + n, `GitHub commit: ${n}`]]), ...[...stocks].flatMap((n) => [['stock:' + n, `Stock price: ${n}`], ['stock_change:' + n, `Stock change today, percent: ${n}`]]), ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n]), ...cfg.macros.map((m) => ['macro:' + m.name, `Macro loop runs: ${m.name} (yes / no)`])]
+  const unifi = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/(?:\bunifi:|"item":")(\w+\/[\w:./-]{1,100})/g)].map((m) => m[1].replace(/^wifi_clients/, 'wifi')))
+  const unifiVars = [...unifi].flatMap((n) => { const x = unifiItem(n)?.name || n; return [['unifi:' + n, `UniFi: ${x}`], ...(n.startsWith('wifi/') ? [['unifi:' + n.replace('wifi/', 'wifi_clients/'), `UniFi: clients of ${x}`]] : [])] })
+  return [...S.vars, ...unifiVars, ...[...builds].flatMap((n) => [['build:' + n, `GitHub build: ${n}`], ['build_title:' + n, `GitHub commit: ${n}`]]), ...[...stocks].flatMap((n) => [['stock:' + n, `Stock price: ${n}`], ['stock_change:' + n, `Stock change today, percent: ${n}`]]), ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n]), ...cfg.macros.map((m) => ['macro:' + m.name, `Macro loop runs: ${m.name} (yes / no)`])]
 }
 const colorRow = (value, onpick, none) => h('div', { className: 'colors' },
   none ? h('button', { className: 'no' + (value ? '' : ' on'), title: none, 'aria-label': none, onclick: () => onpick(null) }, '✕') : null,
@@ -536,7 +584,7 @@ function drawSide() {
   const label = h('textarea', { className: 'label', rows: 1, maxLength: 200, value: t.label, spellcheck: false, oninput: (e) => { t.label = e.target.value; changed() } })
   // A new function also sets the name and the icon, unless the user changed the name.
   const auto = (name, ic) => {
-    const known = [...Object.values(TYPES).map((x) => x[3]), ...PRESETS.map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), ...S.protect.cameras.map((x) => x.name), ...(S.device?.claude.chats || []).map((x) => x.name), '']
+    const known = [...Object.values(TYPES).map((x) => x[3]), ...PRESETS.map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), ...S.protect.cameras.map((x) => x.name), ...(S.unifi?.items || []).map(unifiLabel), ...(S.device?.claude.chats || []).map((x) => x.name), '']
     if (!known.includes(t.label)) return
     if (name) t.label = label.value = name
     if (ic) { t.icon = ic; delete t.image }
@@ -581,7 +629,7 @@ function drawSide() {
 
     section('look', 'Display', true,
       field('Text', label), h('div', { className: 'row tight' }, insert, check('big', 'Large')),
-      field('Shows', select(t.show, [['', 'Only the text and icon'], ['song', 'Song and album art'], ['stock:', 'Stock price…'], ['build:', 'GitHub build…'], ...varOptions()], (v) => { t.show = v; if (v === 'result') { t.command ??= ''; t.every ??= 10 } redraw() }), 'It does not have to match the actions below'),
+      field('Shows', select(t.show, [['', 'Only the text and icon'], ['song', 'Song and album art'], ['stock:', 'Stock price…'], ['build:', 'GitHub build…'], ...(t.show === 'unifi:' ? [] : [['unifi:', 'UniFi item…']]), ...(t.show === 'unifi:' ? [['unifi:', 'UniFi item…']] : []), ...varOptions()], (v) => { t.show = v; if (v === 'result') { t.command ??= ''; t.every ??= 10 } redraw() }), 'It does not have to match the actions below'),
       ...(t.show.startsWith('build:') ? [repoList(), field('Repository', h('input', { value: t.show.slice(6), placeholder: 'owner/name', maxLength: 150, spellcheck: false, onchange: (e) => {
         const old = t.show.slice(6), now = cleanRepo(e.target.value)
         const page = (n) => `https://github.com/${n.split('@')[0]}`, short = (n) => /^auto\d$/.test(n) ? `$(project:${n[4]})` : n.split('@')[0].split('/')[1] || 'Build'
@@ -592,6 +640,7 @@ function drawSide() {
         for (const a of [...t.steps.flat(), ...t.hold]) if (a.type === 'build' && a.repo === old) a.repo = now; else if (a.type === 'open') for (const end of ['', '/actions']) if (a.target === page(old) + end) a.target = page(now) + end
         redraw()
       } }), 'owner/name, or the web address of the repository. For one branch only: owner/name@branch. auto1 is your newest project. A private repository needs a token: see "GitHub" at the top of this page.')] : []),
+      ...(/^unifi:($|(wifi|client|device|port|rule)\/)/.test(t.show) ? [unifiPicker(t.show.slice(6), (v, x) => moveUnifi(t, t.show.slice(6), v, x))] : []),
       ...(t.show.startsWith('stock:') ? [field('Symbol', h('input', { value: t.show.slice(6), placeholder: 'AAPL', maxLength: 20, spellcheck: false, onchange: (e) => {
         const old = t.show.slice(6), now = e.target.value.toUpperCase().replace(/[^A-Z0-9.^=-]/g, '')
         // The text, the rules, and the web page of the preset use the symbol also.
@@ -683,6 +732,17 @@ function remoteView(r, set) {
 
 // ---- UniFi Protect
 let protectDrawn = '', protectBusy = false, protectEdit = false
+function networkLine() {
+  const line = h('p', {}, 'UniFi Network: '), b = h('button', { onclick: async () => {
+    line.textContent = 'UniFi Network: reading…'
+    try { S.unifi = await api('GET', 'unifi') } catch (e) { S.unifi = { items: [], message: e.message } }
+    const n = (k) => S.unifi.items.filter((x) => x.kind === k).length
+    line.className = S.unifi.message ? 'bad' : ''
+    line.textContent = 'UniFi Network: ' + (S.unifi.message || `${n('wifi')} WiFi, ${n('client')} clients, ${n('device')} devices, ${n('port')} PoE ports, ${n('rule')} rules`)
+  } }, 'Check access')
+  line.append(b)
+  return line
+}
 function protectView(p) {
   S.protect = p
   const box = $('protect'), key = JSON.stringify([p, protectBusy, protectEdit])
@@ -692,6 +752,7 @@ function protectView(p) {
     protectBusy = true; protectView(p)
     let error = ''
     try { p = await api('POST', 'protect', c); if (p.state === 'ready') protectEdit = false } catch (e) { error = e.message }
+    unifiAt = 0; S.unifi = null
     protectBusy = false; protectView(error ? { ...p, state: 'error', message: error } : p); drawSide()
   }
   const old = (id, v) => $(id)?.value ?? v
@@ -700,7 +761,7 @@ function protectView(p) {
   const send = () => set({ op: 'connect', host: $('protect-host').value, user: $('protect-user').value, password: $('protect-password').value })
   const n = p.cameras.length
   box.replaceChildren(
-    h('summary', {}, p.state === 'ready' ? `UniFi Protect: ${n} camera${n === 1 ? '' : 's'}` : p.state === 'error' ? 'UniFi Protect: not connected' : p.state === 'connecting' ? 'UniFi Protect: connecting…' : 'UniFi Protect cameras'),
+    h('summary', {}, p.state === 'ready' ? `UniFi console: ${n} camera${n === 1 ? '' : 's'}` : p.state === 'error' ? 'UniFi console: not connected' : p.state === 'connecting' ? 'UniFi console: connecting…' : 'UniFi console (cameras and network)'),
     h('div', { className: 'cols' },
       h('div', {},
         ...(p.message ? [h('p', { className: 'bad', role: 'alert' }, p.message)] : []),
@@ -710,12 +771,13 @@ function protectView(p) {
           h('div', { className: 'row' }, h('button', { className: 'main', disabled: protectBusy, onclick: send }, protectBusy ? 'Connecting…' : 'Connect'), protectEdit ? h('button', { onclick: () => { protectEdit = false; protectView(p) } }, 'Cancel') : null)
         ] : [
           h('p', {}, p.cameras.map((c) => c.name + (c.ptz ? ' (PTZ)' : '') + (c.online ? '' : ' (not connected)')).join(', ') || 'This user can see no cameras'),
+          networkLine(),
           h('div', { className: 'row' }, h('button', { onclick: () => { protectEdit = true; protectView(p) } }, 'Change'))
         ]),
-        p.host ? h('div', { className: 'row' }, h('button', { className: 'bad', disabled: protectBusy, onclick: () => { if (confirm('Remove the connection to UniFi Protect?')) { protectEdit = false; set({ op: 'remove' }) } } }, 'Remove')) : null),
+        p.host ? h('div', { className: 'row' }, h('button', { className: 'bad', disabled: protectBusy, onclick: () => { if (confirm('Remove the connection to the UniFi console?')) { protectEdit = false; set({ op: 'remove' }) } } }, 'Remove')) : null),
       h('div', {},
-        form ? h('p', { className: 'hint' }, 'Make a new local user on the console for this app: Settings, Admins & Users, "Restrict to local access only". Give it only the access to Protect that it needs: view, and PTZ control. A UniFi cloud account with two-factor sign-in does not work.')
-          : h('p', { className: 'hint' }, 'To show the cameras, change the type of a page to "Camera page", or give a button the action "Car Thing: open a camera".'),
+        form ? h('p', { className: 'hint' }, 'Make a new local user on the console for this app: Settings, Admins & Users, "Restrict to local access only". Give it access to Protect (view, and PTZ control) for the cameras, and to Network (full management) for WiFi, clients, ports, and rules. Leave out the part that you do not use. A UniFi cloud account with two-factor sign-in does not work.')
+          : h('p', { className: 'hint' }, 'To show the cameras, change the type of a page to "Camera page", or give a button the action "Car Thing: open a camera". For UniFi Network, use a preset that starts with "UniFi".'),
         form ? h('p', { className: 'hint' }, 'The password is in a file on this computer that only your user can read. It is not in the exported config.') : null,
         ...(p.cameras.some((c) => c.ptz) ? [['flipX', 'Reverse left and right'], ['flipY', 'Reverse up and down']].map(([k, text]) => h('p', {}, h('label', {}, h('input', { type: 'checkbox', checked: p[k], onchange: (e) => set({ op: 'flip', x: p.flipX, y: p.flipY, [k === 'flipX' ? 'x' : 'y']: e.target.checked }) }), ' ' + text))) : []))))
 }

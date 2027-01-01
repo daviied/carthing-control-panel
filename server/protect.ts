@@ -7,7 +7,7 @@ import { Camera, CameraPreset, ProtectStatus } from '../shared/types'
 const API = '/proxy/protect/api'
 const HOST = /^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:]+\])(?::\d{1,5})?$/i
 
-interface Saved { host: string; user: string; password: string; cert: string; flipX: boolean; flipY: boolean }
+interface Saved { host: string; user: string; password: string; cert: string; flipX: boolean; flipY: boolean; noCameras?: boolean }
 interface Range { steps?: { min?: number; max?: number }; degrees?: { min?: number; max?: number }; ratio?: number }
 interface Known extends Camera { pan?: Range; tilt?: Range; zoom?: Range; zoomNow: number }
 interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }
@@ -37,12 +37,14 @@ export class Protect {
   private reading: Promise<void> | null = null
   private motors = new Map<string, Motor>()
   private pictures = new Map<string, Promise<string>>()
+  /** UniFi Network on the same console */
+  other: { works: () => Promise<boolean>; reset: () => void } | null = null
 
   /** The password is not in config.json, because users export and share that file. */
   constructor(private file: string, private onChange: () => void) {
     try {
       const s = JSON.parse(readFileSync(file, 'utf8'))
-      if (s?.host && s.user && s.password && s.cert) { this.s = s; this.state = 'connecting'; this.open() }
+      if (s?.host && s.user && s.password && s.cert) { this.s = s; this.state = s.noCameras ? 'ready' : 'connecting'; this.open() }
     } catch { /* not set up */ }
   }
 
@@ -54,7 +56,8 @@ export class Protect {
   async command(c: any): Promise<ProtectStatus> {
     if (c?.op === 'remove') {
       rmSync(this.file, { force: true })
-      this.close(); this.s = null; this.list.clear(); this.state = 'off'; this.message = ''
+      this.close(); this.s = null; this.list.clear(); this.state = 'off'; this.message = ''; this.blocked = false
+      this.other?.reset()
       this.onChange()
     } else if (c?.op === 'flip' && this.s) {
       this.s.flipX = !!c.x; this.s.flipY = !!c.y
@@ -74,7 +77,10 @@ export class Protect {
     this.s = { host, user, password, cert: '', flipX: !!this.s?.flipX, flipY: !!this.s?.flipY }
     this.list.clear(); this.blocked = false; this.state = 'connecting'; this.message = ''
     this.open()
+    this.other?.reset()
     await this.read()
+    // A console without Protect, or a user without access to it, can still control the network.
+    if (this.status().state !== 'ready' && !this.blocked && await this.other?.works()) { this.s.noCameras = true; this.state = 'ready'; this.message = ''; this.onChange() }
     if (this.status().state === 'ready') this.save()
   }
   private save(): void {
@@ -143,19 +149,21 @@ export class Protect {
     })().finally(() => { this.signIn = null })
   }
 
-  private async call(method: string, path: string, body?: unknown): Promise<Buffer> {
-    if (!this.s) throw new Error('UniFi Protect is not connected. Set it up in the editor.')
+  ready(): boolean { return !!this.s && !this.blocked }
+  private call(method: string, path: string, body?: unknown): Promise<Buffer> { return this.raw(method, API + path, body) }
+  async raw(method: string, path: string, body?: unknown): Promise<Buffer> {
+    if (!this.s) throw new Error('The UniFi console is not connected. Set it up in the editor.')
     if (this.blocked) throw new Error(this.message)
     try {
       if (!this.cookie) await this.login()
-      let r = await this.send(method, API + path, body)
-      if (r.status === 401) { await this.login(); r = await this.send(method, API + path, body) }
+      let r = await this.send(method, path, body)
+      if (r.status === 401) { await this.login(); r = await this.send(method, path, body) }
       if (r.status === 403) throw new Error('This UniFi user does not have the permission for this')
-      if (r.status === 404) throw new Error('The console does not know this function or camera')
+      if (r.status === 404) throw new Error(path.startsWith(API) ? 'The console does not know this function or camera' : 'The console does not know this function')
       if (r.status < 200 || r.status > 299) {
         let why = ''
-        try { const d = JSON.parse(r.body.toString()); why = String([d.error, d.message, d.issues?.[0]?.message].filter((v) => typeof v === 'string')[0] || '') } catch { /* no reason in the answer */ }
-        console.warn(`UniFi Protect ${method} ${path.split('?')[0]}: ${r.status}`, r.body.toString().slice(0, 600))
+        try { const d = JSON.parse(r.body.toString()); why = String([d.meta?.msg, d.error, d.message, d.issues?.[0]?.message].filter((v) => typeof v === 'string')[0] || '') } catch { /* no reason in the answer */ }
+        console.warn(`UniFi ${method} ${path.split('?')[0]}: ${r.status}`, r.body.toString().slice(0, 600))
         throw new Error(`The console answered with error ${r.status}${why ? ': ' + why.slice(0, 120) : ''}`)
       }
       return r.body
@@ -170,7 +178,7 @@ export class Protect {
   }
 
   /** Reads the camera list again, if the last one is old. */
-  refresh(): void { if (this.s && !this.blocked && Date.now() - this.lastRead > (this.state === 'ready' ? 60000 : 15000)) void this.read() }
+  refresh(): void { if (this.s && !this.s.noCameras && !this.blocked && Date.now() - this.lastRead > (this.state === 'ready' ? 60000 : 15000)) void this.read() }
   private read(): Promise<void> {
     return this.reading ||= (async () => {
       this.lastRead = Date.now()

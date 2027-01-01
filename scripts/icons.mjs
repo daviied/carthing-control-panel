@@ -5,7 +5,7 @@ sliders-horizontal lock moon power camera monitor cpu memory-stick gpu thermomet
 globe folder file terminal code mail calendar message-circle phone video video-off image pen-tool gamepad-2 keyboard mouse
 command copy clipboard scissors save undo redo search settings house star heart zap rocket bot book graduation-cap calculator
 map cloud download upload trash-2 plus minus x check refresh-cw maximize minimize layout-grid app-window columns-2 eye eye-off bell sun
-lightbulb shopping-cart tv radio podcast printer users user wrench bug git-branch database server key shield play-square type trending-up cctv zoom-in zoom-out chevron-up chevron-down chevron-left chevron-right arrow-left`.split(/\s+/)
+lightbulb shopping-cart tv radio podcast printer users user wrench bug git-branch database server key shield play-square type trending-up cctv zoom-in zoom-out chevron-up chevron-down chevron-left chevron-right arrow-left router ban plug gauge`.split(/\s+/)
 const out = {}
 for (const n of names) {
   try {

@@ -19,6 +19,30 @@ export async function fakeUnifi(identity, jpeg) {
     { id: 'cam1', name: 'Driveway', state: 'CONNECTED', isAdopted: true, featureFlags: { isPtz: true, pan: { steps, degrees: { min: 0, max: 360 } }, tilt: { steps: { min: 1, max: 9901 }, degrees: { min: -20, max: 90 } }, zoom: { ratio: 22, steps: { min: 0, max: 2100 } } } },
     { id: 'cam2', name: 'Garden', state: 'CONNECTED', isAdopted: true, featureFlags: { isPtz: false } },
     { id: 'cam3', name: 'Old', state: 'DISCONNECTED', isAdopted: true, featureFlags: {} }]
+  // ---- UniFi Network
+  const net = got.net = {
+    writes: [], reads: [], denied: false, old: false,
+    wlan: [{ _id: 'w1', name: 'Home', enabled: true, x_passphrase: 'wifi-secret' }, { _id: 'w2', name: 'Guest', enabled: false }],
+    sta: [{ mac: 'aa:00:00:00:00:01', hostname: 'phone', essid: 'Home', wlanconf_id: 'w1', is_wired: false }, { mac: 'aa:00:00:00:00:02', name: 'TV', is_wired: true, sw_mac: '78:00:00:00:00:01', sw_port: 2 }],
+    user: [{ mac: 'aa:00:00:00:00:01', hostname: 'phone' }, { mac: 'aa:00:00:00:00:02', name: 'TV' }, { mac: 'aa:00:00:00:00:03', hostname: 'visitor' }, { mac: 'aa:00:00:00:00:04', name: 'Console', blocked: true }],
+    device: [{ _id: 'd1', mac: '78:00:00:00:00:01', name: 'Switch', state: 1, port_overrides: [{ port_idx: 1, name: 'Uplink', portconf_id: 'pc1', poe_mode: 'auto' }], port_table: [{ port_idx: 1, name: 'Uplink', port_poe: true, poe_mode: 'auto' }, { port_idx: 2, name: 'Port 2', port_poe: true, poe_mode: 'auto', portconf_id: 'pc9' }, { port_idx: 3, name: 'SFP', port_poe: false }] },
+      { _id: 'd2', mac: '78:00:00:00:00:02', name: 'Hall AP', state: 1 }],
+    policy: [{ _id: 'p1', name: 'Block kids', enabled: false, action: 'BLOCK', source: { zone_id: 'z' } }, { _id: 'p2', name: 'Allow all', enabled: true, predefined: true }],
+    traffic: [{ _id: 't1', description: 'No games', enabled: true, target_devices: [{ type: 'ALL_CLIENTS' }] }], route: [], forward: [{ _id: 'f1', name: 'Web', enabled: true, dst_port: '80', fwd: '10.0.0.2' }], firewall: [],
+    health: [{ subsystem: 'wan', status: 'ok' }, { subsystem: 'www', status: 'ok', latency: 11.6, 'rx_bytes-r': 2500000, 'tx_bytes-r': 12500 }]
+  }
+  const network = (method, path, b, json) => {
+    if (net.denied) return json(403, { meta: { rc: 'error', msg: 'api.err.NoPermission' }, data: [] })
+    const list = (d) => json(200, { meta: { rc: 'ok' }, data: d })
+    if (path === '/api/self/sites') return list([{ name: 'default', desc: 'Default' }])
+    const names = { '/api/s/default/rest/wlanconf': 'wlan', '/api/s/default/stat/sta': 'sta', '/api/s/default/rest/user': 'user', '/api/s/default/stat/device': 'device', '/api/s/default/rest/device': 'device', '/api/s/default/stat/health': 'health', '/api/s/default/rest/portforward': 'forward', '/api/s/default/rest/firewallrule': 'firewall', '/v2/api/site/default/firewall-policies': 'policy', '/v2/api/site/default/trafficrules': 'traffic', '/v2/api/site/default/trafficroutes': 'route' }
+    if (method === 'GET') { const k = names[path]; net.reads.push(k); if (!k || (net.old && k === 'policy')) return json(404, {}); return path.startsWith('/v2') ? json(200, net[k]) : list(net[k]) }
+    net.writes.push([method, path, b])
+    if (method === 'PUT') { const i = path.lastIndexOf('/'), item = net[names[path.slice(0, i)]]?.find((x) => x._id === path.slice(i + 1)); if (!item) return json(404, {}); Object.assign(item, b); if (b.port_overrides) for (const o of b.port_overrides) Object.assign(item.port_table.find((p) => p.port_idx === o.port_idx), o); return path.startsWith('/v2') ? json(200, item) : list([item]) }
+    if (path.endsWith('/cmd/stamgr')) { net.user.find((u) => u.mac === b.mac).blocked = b.cmd === 'block-sta'; return list([]) }
+    if (path.endsWith('/cmd/devmgr')) return list([])
+    json(404, {})
+  }
   const server = tls({ key: identity.key, cert: identity.cert }, (req, res) => {
     let body = ''
     req.on('data', (d) => { body += d })
@@ -34,7 +58,9 @@ export async function fakeUnifi(identity, jpeg) {
       }
       if (expireNext) { expireNext = false; session = '' }
       if (!session || req.headers.cookie !== session) return json(401, {})
-      if (req.method === 'POST' && req.headers['x-csrf-token'] !== 'csrf' + got.logins) { got.noToken++; return json(403, {}) }
+      if (req.method !== 'GET' && req.headers['x-csrf-token'] !== 'csrf' + got.logins) { got.noToken++; return json(403, {}) }
+      if (path.startsWith('/proxy/network/')) return network(req.method, path.slice(14), body && JSON.parse(body), json)
+      if (got.noProtect) return json(403, {})
       const p = path.replace('/proxy/protect/api/cameras', '')
       if (p === '') return json(200, cameras)
       if (p.endsWith('/snapshot')) { got.snapshots++; got.last = req.url; return setTimeout(() => { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(typeof jpeg === 'function' ? jpeg(p, got) : jpeg) }, 60) }

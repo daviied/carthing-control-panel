@@ -7,6 +7,7 @@ import { autoOf, projectTiles, usesAuto } from '../shared/projects'
 import { GitHub } from './github'
 import { Projects } from './projects'
 import { Stocks } from './stocks'
+import { UnifiNetwork } from './network'
 import { output } from './platform/run'
 
 const STOPPED = 'stopped'
@@ -29,6 +30,7 @@ export class Panel {
   private loops = new Map<string, AbortController>()
   private stocks = new Stocks(() => this.config(), this.state.stocks, () => this.onState())
   github: GitHub
+  network: UnifiNetwork | null = null
   projects: Projects
   private timers: NodeJS.Timeout[] = []
   private wanted = new Map<Target, number>()
@@ -60,6 +62,7 @@ export class Panel {
     every(500, 'commands', async () => this.refreshCommands())
     every(3000, 'projects', () => this.projects.refresh())
     every(1000, 'github', () => this.github.refresh())
+    every(1000, 'unifi', async () => this.network?.refresh())
     every(1000, 'stocks', () => this.stocks.refresh())
   }
   stop(): void { this.timers.forEach(clearInterval); this.timers = [] }
@@ -245,6 +248,7 @@ export class Panel {
         if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('No repository is set. Set it in the editor.')
         return b.open(`https://github.com/${repo}${a.view === 'builds' ? '/actions' : ''}`)
       }
+      case 'unifi': if (!this.network) throw new Error('UniFi is not available'); return this.network.run(a)
       case 'media': return b.media(a.cmd)
       case 'hotkey': return b.hotkey(a.keys)
       case 'text': return b.text(expand(a.text, { state: this.state, song: this.song, tile }))

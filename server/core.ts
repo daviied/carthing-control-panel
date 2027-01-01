@@ -6,6 +6,7 @@ import { createBackend } from './platform'
 import { DesktopApi, startEditor } from './editor'
 import { Panel } from './panel'
 import { Protect } from './protect'
+import { UnifiNetwork } from './network'
 import { Store } from './store'
 
 export interface CoreOptions {
@@ -36,12 +37,14 @@ export class Core {
   constructor(private o: CoreOptions) {
     this.protect = new Protect(join(dirname(this.store.file), 'protect.json'), () => this.sendCameras())
     let queued = false
-    this.panel = new Panel(createBackend(), () => this.store.config, () => {
+    const state = (): void => {
       if (queued) return
       queued = true
       setTimeout(() => { queued = false; o.send('cp-state', this.panel.state) }, 40)
-    }, (a) => o.send('cp-do', a),
+    }
+    this.panel = new Panel(createBackend(), () => this.store.config, state, (a) => o.send('cp-do', a),
     (e) => o.send('cp-toast', { text: e.message, error: true }), dirname(this.store.file))
+    this.panel.network = this.protect.other = new UnifiNetwork(this.protect, () => this.store.config, this.panel.state.unifi, state)
   }
 
   async start(): Promise<void> {

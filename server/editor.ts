@@ -63,6 +63,7 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
       if (desktop && route === 'POST /api/device') return json(200, await desktop.set(await body(req)))
       if (route === 'GET /api/protect') return json(200, protect.status())
       if (route === 'POST /api/protect') return json(200, await protect.command(await body(req)))
+      if (route === 'GET /api/unifi') return json(200, await panel.network!.list())
       if (route === 'GET /api/github') return json(200, panel.github.status())
       if (route === 'POST /api/github') return json(200, await panel.github.command(await body(req)))
       if (route === 'GET /api/projects') return json(200, panel.projects.status())

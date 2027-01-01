@@ -29,6 +29,11 @@ export function cleanAction(a: any): Action | null {
     case 'music': return { type: 'music' }
     case 'claude': return { type: 'claude', chat: str(a.chat, 40) }
     case 'build': return { type: 'build', repo: str(a.repo, 150), view: oneOf(a.view, ['progress', 'page', 'builds'] as const) }
+    case 'unifi': {
+      const item = str(a.item, 100).replace(/[^\w:./-]/g, '')
+      const own = item.startsWith('device/') ? (['restart'] as const) : item.startsWith('port/') ? (['toggle', 'on', 'off', 'cycle'] as const) : (['toggle', 'on', 'off'] as const)
+      return { type: 'unifi', item, op: oneOf<Extract<Action, { type: 'unifi' }>['op']>(a.op, own) }
+    }
     case 'camera': return { type: 'camera', camera: str(a.camera, 64) }
     default: return null
   }
@@ -60,6 +65,15 @@ export function preset(a: any): Behavior | null {
       b.steps = [[{ type: 'build', repo: n, view: progress ? 'progress' : 'page' }]]
       b.hold = [{ type: 'build', repo: n, view: progress ? 'page' : 'builds' }]
       b.rules = [{ name, op: 'is', value: 'Passed', color: COLORS[4] }, { name, op: 'is', value: 'Failed', color: COLORS[1], fill: true }, { name, op: 'is', value: 'Running', color: COLORS[2] }, { name, op: 'is', value: 'Waiting', color: COLORS[2] }]
+      return b
+    }
+    case 'unifi': {
+      // Internet, latency, and so on have no function. They only show.
+      const item = str(a.item, 100), name = `unifi:${item}`, one = cleanAction(a)!
+      b.show = name
+      if (!item || item.includes('/')) b.steps = [[one]]
+      if (item.startsWith('port/')) b.hold = [{ type: 'unifi', item, op: 'cycle' }]
+      b.rules = [['On', 4], ['Online', 4], ['Off', 1], ['Offline', 1], ['Blocked', 1], ['Restarting', 2]].map(([value, c]) => ({ name, op: 'is', value: String(value), color: COLORS[+c] }))
       return b
     }
     case 'nowplaying': b.show = 'song'; b.steps = [[{ type: 'music' }]]; return b

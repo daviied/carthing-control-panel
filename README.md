@@ -121,6 +121,26 @@ Tap a camera to make it large. A PTZ camera also shows arrows, zoom, home, and i
 
 The app shows pictures, not video: some each second for a large camera, and one every few seconds on the camera page. The password is in `protect.json` next to the config, and not in the exported config. The app remembers the certificate of the console, and does not sign in if it changes. Ubiquiti has no official interface for PTZ arrows, so an update of Protect can stop this function.
 
+## UniFi Network
+
+Buttons can control UniFi Network on the same console as the cameras. Connect it in the editor in **UniFi console**. The local user needs access to Network with full management, because a user that can only view cannot change things. If you connected the cameras before, give the same user this access. To test it, click **Check access**.
+
+Use the preset **UniFi: turn something on or off, or restart**, and select an item:
+
+| Item | Press | Shows |
+|---|---|---|
+| WiFi | On or off | On / Off, and the number of its clients |
+| Client | Block, or allow again | Online / Offline / Blocked |
+| UniFi device | Restart | Online / Offline / Restarting |
+| PoE port | Power on or off. Hold: off and on again | On / Off |
+| Firewall policy, traffic rule, traffic route, port forward | On or off | On / Off |
+
+Other presets show the Internet status, its speed and latency, and the number of clients. A restart and a port need two taps.
+
+The app does not block the computer that it runs on, and does not turn off the WiFi or the port that this computer uses. It knows this only for its own network card: a port between two switches, or the port of an access point, can also cut the connection.
+
+Ubiquiti has no official interface for all of this, so an update of UniFi can stop a function. The console decides what a WiFi change does: it can disconnect other WiFi networks of an access point for some seconds.
+
 ## Stock prices (Yahoo Finance)
 
 Use the preset **Stock price** and type a symbol, such as `AAPL`, `^GSPC`, or `BTC-USD`. The button shows the price, the change today, and a small chart. A tap opens the page on Yahoo Finance. Text and rules can use `$(stock:AAPL)` and `$(stock_change:AAPL)`. The app reads each symbol one time each minute while the Car Thing or the editor shows the panel. Yahoo has no official interface, so this can stop, and prices can be late.
