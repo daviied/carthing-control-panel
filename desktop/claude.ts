@@ -160,16 +160,27 @@ export class Claude {
   }
   private page<T>(code: string): Promise<T> { return this.view!.webContents.executeJavaScriptInIsolatedWorld(990, [{ code }]) as Promise<T> } // the scripts of the page do not see this
 
+  /** Goes to the end, and waits until the page shows it. Before the next frame, a long page has the rows of the old place. */
+  private async atEnd(): Promise<void> {
+    if (this.view) await this.page(inPage(() => new Promise<boolean>((done) => {
+      const e = findArea()
+      e.scrollTop = e.scrollHeight
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30, true)))
+      setTimeout(done, 800, true)
+    })))
+  }
   /** Sends only the text that is new. */
   private async read(all = false): Promise<void> {
     const win = this.view
     if (!win || this.picture || this.state.state !== 'on' || this.older || (this.reading && !all)) return
     this.reading = true
     try {
+      // Start with the newest text, not with the start of the chat.
+      if (!this.blocks.length) await this.atEnd()
+      if (this.view !== win) return
       const c = await this.page<Chat | null>(inPage(readChat, all || !this.blocks.length))
       if (this.view !== win || this.picture || this.older) return
-      // Start with the newest text, not with the start of the chat.
-      if (c?.blocks.length && !this.blocks.length && !c.end && Date.now() - this.since < 4000) return this.toEnd()
+      if (c?.blocks.length && !this.blocks.length && !c.end && Date.now() - this.since < 4000) return
       if (c?.blocks.length) this.empty = 0
       else if (c || this.empty) {
         // If the site changes too much, show the picture.
@@ -209,7 +220,10 @@ export class Claude {
         if (texts() > had + 12) break // tasks do not show, so they do not count
         if (await this.page<boolean>(inPage(() => findArea().scrollTop < 5))) { this.up = last; break } // the start of the chat
       }
-    } catch { /* the page loads now */ } finally { this.older = false; this.toEnd() }
+    } catch { /* the page loads now */ } finally {
+      await this.atEnd().catch(() => {})
+      if (this.view === win) this.older = false
+    }
   }
 
   private show(chat: ClaudeSettings['chats'][0]): void {
