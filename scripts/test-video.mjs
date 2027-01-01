@@ -2,14 +2,14 @@
 // Use: node scripts/test-video.mjs [path of the app]
 import { build } from 'esbuild'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { WebSocket } from 'ws'
 
-const electron = resolve('node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron'), app = process.argv[2] || electron
+const electron = createRequire(import.meta.url)('electron'), app = process.argv[2] || electron
 const dir = mkdtempSync(join(tmpdir(), 'cp-video-')), f = (n) => join(dir, n), ok = (t) => console.log('ok  ', t)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let out = ''
@@ -30,7 +30,7 @@ app.whenReady().then(() => { const w = new BrowserWindow({ width: 1000, height: 
 const env = { ...process.env, NODE_OPTIONS: '', HOME: dir, XDG_CONFIG_HOME: f('config'), CONTROL_PANEL_CONFIG: f('config.json'), CONTROL_PANEL_ADB: 'none', XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: '' }
 const shown = spawn(electron, [f('main.cjs'), '--no-sandbox'], { env, stdio: 'ignore' })
 const data = f('data')
-createRequire(import.meta.url)('node:fs').mkdirSync(data)
+mkdirSync(data)
 writeFileSync(join(data, 'settings.json'), '{"token":"tok","firstRun":false}')
 const child = spawn(app, [...(process.argv[2] ? [] : ['dist-desktop/app']), '--no-sandbox', '--hidden', `--user-data-dir=${data}`], { env })
 for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d })
