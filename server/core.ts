@@ -40,7 +40,7 @@ export class Core {
       queued = true
       setTimeout(() => { queued = false; o.send('cp-state', this.panel.state) }, 40)
     }, (a) => o.send('cp-do', a),
-    (e) => o.send('cp-toast', { text: e.message, error: true }))
+    (e) => o.send('cp-toast', { text: e.message, error: true }), dirname(this.store.file))
   }
 
   async start(): Promise<void> {

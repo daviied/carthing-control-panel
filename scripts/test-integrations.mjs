@@ -1,17 +1,17 @@
-// Tests the cameras and the prices with fake servers. It needs no console and no Internet.
+// Tests the cameras, the prices, and the GitHub builds with fake servers. It needs no console and no Internet.
 import { build } from 'esbuild'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fakeUnifi, fakeYahoo } from './fake-services.mjs'
+import { fakeGitHub, fakeUnifi, fakeYahoo } from './fake-services.mjs'
 
 const dir = mkdtempSync(join(tmpdir(), 'cp-int-'))
-const yahoo = await fakeYahoo()
-Object.assign(process.env, { CONTROL_PANEL_CONFIG: join(dir, 'config.json'), CONTROL_PANEL_YAHOO_URL: yahoo.url })
-await build({ stdin: { contents: "export { Core } from './server/core'; export { createIdentity } from './desktop/identity'; export { readQuote, symbolsOf } from './server/stocks'", resolveDir: '.', loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: join(dir, 'core.cjs'), loader: { '.html': 'text', '.svg': 'text' }, logLevel: 'error' })
-const { Core, createIdentity } = createRequire(import.meta.url)(join(dir, 'core.cjs'))
+const yahoo = await fakeYahoo(), github = await fakeGitHub()
+Object.assign(process.env, { CONTROL_PANEL_CONFIG: join(dir, 'config.json'), CONTROL_PANEL_YAHOO_URL: yahoo.url, CONTROL_PANEL_GITHUB_URL: github.url })
+await build({ stdin: { contents: "export { Core } from './server/core'; export { createIdentity } from './desktop/identity'; export { readQuote, symbolsOf } from './server/stocks'; export { readRuns } from './server/github'", resolveDir: '.', loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: join(dir, 'core.cjs'), loader: { '.html': 'text', '.svg': 'text' }, logLevel: 'error' })
+const { Core, createIdentity, readRuns } = createRequire(import.meta.url)(join(dir, 'core.cjs'))
 const unifi = await fakeUnifi(createIdentity(), Buffer.from([0xff, 0xd8, 1, 2, 0xff, 0xd9])), host = `127.0.0.1:${unifi.port}`
 
 let sent = []
@@ -99,7 +99,30 @@ try {
   await new Promise((r) => setTimeout(r, 2500)); assert.equal(yahoo.got.urls.length, 3); ok('asks Yahoo one time each minute for each symbol')
   yahoo.got.limit = true; config.pages[1].tiles.push(await tile('BTC-USD', 3), await tile('MSFT', 4)); await api('PUT', 'config', config)
   await until(() => yahoo.got.urls.length === 4, 'limit'); await new Promise((r) => setTimeout(r, 2500)); assert.equal(yahoo.got.urls.length, 4); assert.equal((await live()).s0.value, '205.00'); ok('stops for a time when Yahoo says "too many requests"')
+
+  // ---- GitHub builds
+  {
+  const run1 = (workflow_id, status, conclusion = null, head_sha = 'b') => ({ workflow_id, status, conclusion, head_sha, display_title: 'Fix the door' })
+  const result = (...workflow_runs) => readRuns({ workflow_runs }).status
+  assert.equal(result(), 'No builds'); assert.equal(result(run1(1, 'completed', 'success'), run1(2, 'completed', 'failure')), 'Failed'); assert.equal(result(run1(1, 'completed', 'success'), run1(2, 'in_progress')), 'Running')
+  assert.equal(result(run1(1, 'completed', 'success'), run1(1, 'completed', 'failure')), 'Passed', 'the second run of a workflow is the result'); assert.equal(result(run1(1, 'completed', 'success'), run1(1, 'completed', 'failure', 'a')), 'Passed', 'older commits do not count')
+  assert.equal(result(run1(1, 'queued')), 'Waiting'); assert.equal(result(run1(1, 'completed', 'cancelled')), 'Cancelled'); assert.equal(result(run1(1, 'completed', 'skipped')), 'Passed'); ok('one result for all workflows of a commit')
+  github.got.runs = [run1(1, 'in_progress')]
+  const repo = async (name, slot) => ({ id: 'g' + slot, slot, label: '$(build_title:' + name + ')', icon: 'git-branch', color: '#e8eaed', ...(await api('POST', 'preset', { type: 'build', repo: name })).data })
+  config.pages[1].tiles = await Promise.all(['me/app@dev/x', 'me/secret'].map(repo)); const first = (await api('PUT', 'config', config)).data.pages[1].tiles[0]
+  assert.equal(first.steps[0][0].target, 'https://github.com/me/app'); assert.equal(first.hold[0].target, 'https://github.com/me/app/actions')
+  const shown = await until(async () => { const x = await live(); return x.g0.value === 'Running' && x.g1.value === 'No access' && x }, 'builds'); assert.equal(shown.g0.label, 'Fix the door'); assert.equal(shown.g0.color, '#ffb02e')
+  assert.ok(github.got.urls.some((u) => u.includes('/me/app/') && u.endsWith('&branch=dev%2Fx'))); const asked = github.got.urls.length; await new Promise((r) => setTimeout(r, 2200)); assert.equal(github.got.urls.length, asked); ok('shows a build, and asks slowly without a token')
+  const gh = async (c) => (await api('POST', 'github', c)).data
+  assert.match((await gh({ op: 'connect', token: 'x' })).error, /not a GitHub token/); assert.match((await gh({ op: 'connect', token: 'z'.repeat(40) })).error, /does not accept/)
+  github.got.runs = [run1(1, 'completed', 'failure')]
+  const me = await gh({ op: 'connect', token: github.TOKEN }); assert.equal(me.user, 'tester'); assert.deepEqual(me.repos, ['me/app', 'me/secret']); assert.ok(!JSON.stringify([me, (await api('GET', 'state')).data]).includes(github.TOKEN))
+  const redTile = await until(async () => { const x = await live(); return x.g0.value === 'Failed' && x.g1.value === 'Failed' && x.g1 }, 'private build'); assert.equal(redTile.color, '#ff6b5e'); assert.equal(redTile.fill, true)
+  if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'github.json')).mode & 0o777, 0o600); ok('a token shows private repositories, and stays secret')
+  github.got.limit = true; await gh({ op: 'connect', token: github.TOKEN }); await until(async () => /too many/.test((await api('GET', 'github')).data.message), 'limit'); const before = github.got.urls.length; await new Promise((r) => setTimeout(r, 2200)); assert.equal(github.got.urls.length, before); assert.equal((await live()).g0.value, 'Failed'); ok('stops for a time when GitHub says "too many requests"')
+  assert.equal((await gh({ op: 'remove' })).user, ''); assert.throws(() => readFileSync(join(dir, 'github.json')))
+  }
   assert.equal((await protect({ op: 'remove' })).state, 'off'); assert.throws(() => readFileSync(file)); ok('removes the connection')
 } catch (e) { console.error(e); process.exitCode = 1 }
-core.stop(); unifi.server.closeAllConnections(); unifi.server.close(); yahoo.server.closeAllConnections(); yahoo.server.close()
+core.stop(); unifi.server.closeAllConnections(); unifi.server.close(); yahoo.server.closeAllConnections(); yahoo.server.close(); github.server.closeAllConnections(); github.server.close()
 setTimeout(() => process.exit(), 300)

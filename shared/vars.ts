@@ -37,6 +37,8 @@ export function readVar(name: string, c: Ctx): string | number | null {
     if (!q) return null
     return stock[1] ? (q.change === null ? null : Number(q.change.toFixed(2))) : q.price.toFixed(q.price < 1 ? 4 : 2)
   }
+  const build = /^build(_title)?:(.+)$/.exec(name)
+  if (build) { const b = (c.state.builds || {})[build[2]]; return b ? (build[1] ? b.title : b.status) : null }
   if (/^macro:/.test(name)) return yes(c.state.loops.indexOf(name.slice(6)) >= 0)
   if (/^my:/.test(name)) { const v = c.state.vars[name.slice(3)]; return v === undefined ? null : v }
   switch (name) {

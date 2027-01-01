@@ -1,7 +1,9 @@
 import { cpus } from 'node:os'
+import { join } from 'node:path'
 import { Action, AudioState, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, Song, Target, targetName } from '../shared/types'
 import { expand } from '../shared/vars'
 import { Backend } from './platform/types'
+import { GitHub } from './github'
 import { Stocks } from './stocks'
 import { output } from './platform/run'
 
@@ -24,6 +26,7 @@ export class Panel {
   private all = new AbortController() // stops everything that runs
   private loops = new Map<string, AbortController>()
   private stocks = new Stocks(() => this.config(), this.state.stocks, () => this.onState())
+  github: GitHub
   private timers: NodeJS.Timeout[] = []
   private wanted = new Map<Target, number>()
   private sending = new Set<Target>()
@@ -32,7 +35,7 @@ export class Panel {
   private lastNet: { rx: number; tx: number; at: number } | null = null
   private busy = new Set<string>()
 
-  constructor(public backend: Backend, public config: () => Config, private onState: () => void, private onScreen: (a: ScreenAction) => void, private onError: (e: Error) => void) {}
+  constructor(public backend: Backend, public config: () => Config, private onState: () => void, private onScreen: (a: ScreenAction) => void, private onError: (e: Error) => void, folder: string) { this.github = new GitHub(join(folder, 'github.json'), () => this.config(), this.state.builds, () => this.onState()) }
 
   start(): void {
     if (this.timers.length) return
@@ -49,6 +52,7 @@ export class Panel {
     every(2000, 'sys', () => this.refreshSys())
     every(5000, 'slow', () => this.refreshSlow())
     every(500, 'commands', async () => this.refreshCommands())
+    every(1000, 'github', () => this.github.refresh())
     every(1000, 'stocks', () => this.stocks.refresh())
   }
   stop(): void { this.timers.forEach(clearInterval); this.timers = [] }

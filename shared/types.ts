@@ -109,7 +109,12 @@ export interface PanelState {
   loops: string[]
   /** Symbol to its price */
   stocks: Record<string, Quote>
+  /** "owner/name" or "owner/name@branch" to the last build on GitHub */
+  builds: Record<string, Build>
 }
+export interface Build { status: 'Passed' | 'Failed' | 'Running' | 'Waiting' | 'Cancelled' | 'No builds' | 'No access'; title: string }
+/** It never contains the token. */
+export interface GitHubStatus { user: string; message: string; repos: string[] }
 export interface Quote {
   price: number
   /** Percent, compared to the last close */
@@ -137,7 +142,7 @@ export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' 
 export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
   sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null },
-  steps: {}, results: {}, vars: {}, loops: [], stocks: {}
+  steps: {}, results: {}, vars: {}, loops: [], stocks: {}, builds: {}
 }
 
 export interface Song {

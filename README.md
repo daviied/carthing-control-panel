@@ -88,6 +88,15 @@ On the Car Thing, move the text with a finger. The view follows new text until y
 - The app opens the normal web page of Claude, because there is no official interface for these chats. A change to the site can break this function.
 - The sign-in stays in the data folder of this app on your computer, as in a web browser. A person who can use the Car Thing can read the chats in the list.
 
+## GitHub builds
+
+1. Add a button and select the preset **GitHub build**.
+2. Type the repository as `owner/name`, or paste its web address. For one branch only, type `owner/name@branch`.
+
+The button shows **Passed** (green), **Failed** (red), **Running** or **Waiting** (orange). It shows one result for all GitHub Actions workflows of the newest commit. Press it to open the repository. Hold it to open the list of builds.
+
+Public repositories work without a token, but GitHub permits only 60 requests each hour, so the status can be some minutes old. For private repositories and a faster status, open **GitHub builds** in the editor and add a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with the permission **Actions: Read-only**. The app keeps it in `github.json` in its data folder, not in the exported configuration.
+
 ## Cameras (UniFi Protect)
 
 1. On the UniFi console, make a local user for this app ("Restrict to local access only") with access to Protect: view, and PTZ control.

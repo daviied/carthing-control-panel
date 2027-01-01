@@ -53,6 +53,14 @@ export function preset(a: any): Behavior | null {
       b.rules = [{ name: `stock_change:${s}`, op: 'above', value: '0', color: COLORS[4] }, { name: `stock_change:${s}`, op: 'below', value: '0', color: COLORS[1] }]
       return b
     }
+    case 'build': {
+      const n = str(a.repo, 150), name = `build:${n}`, page = `https://github.com/${n.split('@')[0]}`
+      b.show = name
+      b.steps = [[{ type: 'open', target: page }]]
+      b.hold = [{ type: 'open', target: page + '/actions' }]
+      b.rules = [{ name, op: 'is', value: 'Passed', color: COLORS[4] }, { name, op: 'is', value: 'Failed', color: COLORS[1], fill: true }, { name, op: 'is', value: 'Running', color: COLORS[2] }, { name, op: 'is', value: 'Waiting', color: COLORS[2] }]
+      return b
+    }
     case 'nowplaying': b.show = 'song'; b.steps = [[{ type: 'music' }]]; return b
   }
   const one = cleanAction(a)

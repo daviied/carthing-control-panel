@@ -63,3 +63,22 @@ export async function fakeYahoo() {
   })
   return { url: `http://127.0.0.1:${await listen(server)}`, got, server }
 }
+
+export async function fakeGitHub() {
+  const TOKEN = 'github_pat_' + 'a1'.repeat(20), got = { urls: [], auth: [], limit: false, runs: [], unchanged: 0 }
+  const server = createServer((req, res) => {
+    const json = (code, d, h = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(d)) }
+    const auth = req.headers.authorization
+    got.urls.push(req.url); got.auth.push(auth)
+    if (auth && auth !== `Bearer ${TOKEN}`) return json(401, { message: 'Bad credentials' })
+    if (req.url === '/user') return json(200, { login: 'tester' })
+    if (req.url.startsWith('/user/repos')) return json(200, [{ full_name: 'me/app' }, { full_name: 'me/secret' }])
+    if (got.limit) return json(403, { message: 'rate limit' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 600) })
+    if (/^\/repos\/me\/secret\//.test(req.url) && !auth) return json(404, { message: 'Not Found' })
+    if (!/^\/repos\/me\//.test(req.url)) return json(404, { message: 'Not Found' })
+    const etag = `"${JSON.stringify(got.runs).length}-${got.runs[0]?.status}"`
+    if (req.headers['if-none-match'] === etag) { got.unchanged++; res.writeHead(304); return res.end() }
+    json(200, { workflow_runs: got.runs }, { etag })
+  })
+  return { url: `http://127.0.0.1:${await listen(server)}`, got, server, TOKEN }
+}
