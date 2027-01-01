@@ -11,6 +11,7 @@ import { CarThing } from './device'
 import { createIdentity, Identity } from './identity'
 import { Remote, remoteDefaults } from './remote'
 import { Screen } from './screen'
+import { Video } from './video'
 import { updateDefaults, Updater } from './update'
 
 // ---- settings
@@ -73,6 +74,7 @@ let car: CarThing
 let screen: Screen
 let remote: Remote
 let updater: Updater
+let video: Video
 let lastTouch = 0 // last use of the Car Thing
 let afterQuit: (() => void) | null = null
 let quitting = false
@@ -149,14 +151,22 @@ async function main(): Promise<void> {
   remote = new Remote({
     name: hostname().replace(/\.local$/, ''), identity: settings.identity, settings: settings.remote, save: saveSettings, onChange: drawTray,
     receive: (type, payload) => { touch(type); core.receive(type, payload) },
-    toScreen: (type, payload) => screen.send(type, payload),
+    toScreen: (type, payload) => (type === 'cp-video-frame' ? screen.frame(Buffer.from(String(payload), 'base64')) : screen.send(type, payload)),
     resetScreen: () => screen.reset(),
     onPending: (name) => {
       if (!Notification.isSupported()) return openWindow()
       notify(`${name} wants to control this computer. Click to answer.`, openWindow)
     }
   })
+  video = new Video({
+    page: join(__dirname, 'capture.html'), preload: join(__dirname, 'capture.cjs'),
+    send: (s) => { if (!remote.away) screen.send('cp-video', s); remote.broadcast('cp-video', s) },
+    frame: (jpeg) => { if (!remote.away) screen.frame(jpeg); if (remote.status().guests.some((g) => g.online)) remote.broadcast('cp-video-frame', jpeg.toString('base64')) },
+    song: () => core.panel.song,
+    own: () => BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId())
+  })
   core = new Core({
+    video: (m) => video.receive(m),
     send: (type, payload) => { if (!remote.away) screen.send(type, payload); remote.broadcast(type, payload) },
     openEditor: openWindow,
     loadArt,
@@ -209,7 +219,7 @@ else {
     if (!car) return
     e.preventDefault()
     // Give the Car Thing back, but do not wait long.
-    void Promise.race([car.stop(), new Promise((r) => setTimeout(r, 5000))]).catch(() => {}).then(() => { updater.stop(); remote.stop(); screen.close(); core.stop(); afterQuit?.(); app.quit() })
+    void Promise.race([car.stop(), new Promise((r) => setTimeout(r, 5000))]).catch(() => {}).then(() => { updater.stop(); remote.stop(); video.dispose(); screen.close(); core.stop(); afterQuit?.(); app.quit() })
   })
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => app.quit())
   app.whenReady().then(main).catch((e) => { console.error(e); app.exit(1) })

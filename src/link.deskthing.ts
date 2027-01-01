@@ -17,6 +17,7 @@ export const link: Link = {
     else if (type === 'cp-art') DeskThing.on(DEVICE_CLIENT.MUSIC, ((d: any) => fn(d.payload?.thumbnail ? DeskThing.formatImageUrl(d.payload.thumbnail) : '')) as any)
     else DeskThing.on(type as any, ((d: any) => fn(d.payload)) as any)
   },
+  onFrame() {},
   onUp() {},
   onDown() {}
 }

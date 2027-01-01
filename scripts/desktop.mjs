@@ -17,6 +17,9 @@ writeFileSync(`${out}/screen.html`, readFileSync('src/screen.html', 'utf8')
   .replace('/*CSS*/', () => file('.css')).replace('/*JS*/', () => file('.js').replace(/<\/script/g, '<\\/script')))
 
 await build({ entryPoints: ['desktop/main.ts'], bundle: true, platform: 'node', target: 'node22', format: 'cjs', outfile: `${out}/main.cjs`, external: ['electron', 'bufferutil', 'utf-8-validate'], loader: text })
+// The hidden window that copies a video
+await build({ entryPoints: ['desktop/capture.ts'], bundle: true, platform: 'browser', target: 'chrome140', format: 'cjs', outfile: `${out}/capture.cjs`, external: ['electron'] })
+writeFileSync(`${out}/capture.html`, '<!doctype html><meta charset="utf-8"><title>Car Thing Control Panel: video</title>')
 copyFileSync('desktop/icon.png', `${out}/icon.png`)
 writeFileSync(`${out}/package.json`, JSON.stringify({
   name: 'carthing-control-panel', desktopName: 'carthing-control-panel.desktop', productName: 'Car Thing Control Panel', version, main: 'main.cjs', private: true,

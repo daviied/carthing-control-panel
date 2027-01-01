@@ -50,6 +50,16 @@ The editor shows the same screen as the Car Thing. Changes go to the Car Thing i
 - Drag a button to move it. Set its name, color, icon, or your own image.
 - The editor is also at `http://localhost:8899`. If the port is in use, the app uses the next free port.
 
+## Watch a video on the Car Thing
+
+On the music screen, tap **Watch here**. The app looks for the window that plays the video, and copies it to the Car Thing. If it is not sure, select the window from the list. Tap the picture for pause, seek, **Whole window**, and **Other window**.
+
+- It is a copy. Keep the window open on the computer. It can be behind other windows, but not minimized.
+- The sound stays on the computer, because the Car Thing has no speaker.
+- The app finds the video in a web page by its movement. If you scroll the page, tap **Whole window** and then **Only the video** to search again. A picture-in-picture window always works best.
+- Services with copy protection, such as Netflix, can show a black picture.
+- Ubuntu with Wayland asks you to select the window on the computer each time.
+
 ## Cameras (UniFi Protect)
 
 1. On the UniFi console, make a local user for this app ("Restrict to local access only") with access to Protect: view, and PTZ control.

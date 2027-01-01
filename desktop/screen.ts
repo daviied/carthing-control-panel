@@ -31,6 +31,8 @@ export class Screen {
     const data = JSON.stringify({ type, payload })
     for (const c of this.wss.clients) if (c.readyState === WebSocket.OPEN) c.send(data)
   }
+  /** One picture of a video. A slow connection loses pictures, and does not get late. */
+  frame(jpeg: Buffer): void { for (const c of this.wss.clients) if (c.readyState === WebSocket.OPEN && c.bufferedAmount < 400000) c.send(jpeg, { binary: true }) }
   /** The page connects again and reads all data. */
   reset(): void { for (const c of this.wss.clients) c.terminate() }
   close(): void { clearInterval(this.ping); for (const c of this.wss.clients) c.terminate() }

@@ -112,5 +112,32 @@ svg { display: block; width: 100%; height: 100%; }
 .music .keys > div:active { background: #2a3038; }
 .music .keys .play { background: #e8eaed; color: #0c0e11; }
 .music .keys .play:active { background: #b9bfc8; }
+.music .watch { display: flex; align-items: center; justify-content: center; width: 300px; height: 62px; margin-top: 14px; border-radius: 12px; background: #191d23; font-size: 19px; font-weight: 600; }
+.music .watch svg { width: 26px; height: 26px; margin-right: 12px; }
+.music .watch:active { background: #2a3038; }
+
+/* Video */
+#video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 4; }
+#video canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
+#video .text { position: absolute; top: 50%; left: 60px; right: 60px; transform: translateY(-50%); text-align: center; font-size: 24px; font-weight: 600; pointer-events: none; }
+#video .bar { position: absolute; left: 0; right: 0; display: none; align-items: center; padding: 10px; background: rgba(12, 14, 17, .82); }
+#video .top { top: 0; } #video .bottom { bottom: 0; }
+#video.controls .bar, #video.list .top, #video.waiting .top, #video.starting .top { display: flex; }
+#video:not(.on) .bottom, #video:not(.on) .whole, #video.list .other, #video.waiting .other, #video.starting .other { display: none !important; }
+#video .k { flex: none; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 21px; font-weight: 700; }
+#video .k svg { width: 34px; height: 34px; }
+#video .t { flex: none; margin-left: 8px; padding: 18px 16px; border-radius: 12px; background: #2a3038; font-size: 17px; font-weight: 600; }
+#video .k:active, #video .t:active { opacity: .6; }
+#video .name { flex: 1; min-width: 0; font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
+#video .seek { flex: 1; padding: 26px 12px; }
+#video .line { height: 10px; border-radius: 5px; background: #4a515b; overflow: hidden; }
+#video .line > div { width: 100%; height: 100%; background: #ffb02e; transform-origin: left; transform: scaleX(0); }
+#video .time { flex: none; min-width: 120px; text-align: right; padding-right: 8px; font-size: 17px; font-variant-numeric: tabular-nums; }
+#video > .list { display: none; position: absolute; top: 84px; left: 0; right: 0; bottom: 0; overflow-y: auto; padding: 8px; }
+#video.list > .list { display: flex; flex-wrap: wrap; align-content: flex-start; }
+#video .list > div { width: 248px; margin: 6px; border-radius: 12px; background: #191d23; overflow: hidden; }
+#video .list > div:active { background: #2a3038; }
+#video .list img { display: block; width: 248px; height: 140px; object-fit: contain; background: #000; }
+#video .list span { display: block; padding: 10px 12px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #app.down { opacity: .35; }
 #wait { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; align-items: center; justify-content: center; text-align: center; padding: 0 80px; background: rgba(12, 14, 17, .94); font-size: 28px; font-weight: 600; }

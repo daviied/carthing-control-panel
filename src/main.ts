@@ -3,6 +3,7 @@ import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, SLOTS, 
 import { view } from '../shared/vars'
 import { iconSvg } from '../shared/icons'
 import { buildCameras, forgetPresets, onCameras } from './cameras'
+import { closeVideo, openVideo, videoOpen, videoTick } from './video'
 import './style.css'
 
 const send = link.send
@@ -196,6 +197,7 @@ function render(): void {
 }
 
 function update(): void {
+  videoTick()
   updaters.forEach((f) => f())
   const l = levelOf(state.audio, dial)
   const rail = $('rail')
@@ -240,17 +242,27 @@ const position = (): number => {
   return song.duration ? Math.min(p, song.duration) : p
 }
 function buildMusic(grid: HTMLElement): void {
-  const m = el('div', 'music', `<div class="cover"><img><div class="none">${iconSvg('music')}</div></div>
+  const m = el('div', 'music', `<div><div class="cover"><img><div class="none">${iconSvg('music')}</div></div><div class="watch" role="button">${iconSvg('tv')}<span>Watch here</span></div></div>
 <div class="info"><div class="title"></div><div class="artist"></div><div class="album"></div>
 <div class="seek"><div class="line"><div></div></div></div><div class="times"><span></span><span></span></div>
 <div class="keys"><div role="button" aria-label="Previous">${iconSvg('skip-back')}</div><div role="button" class="play" aria-label="Play or pause"></div><div role="button" aria-label="Next">${iconSvg('skip-forward')}</div></div></div>`)
   grid.appendChild(m)
   const q = (s: string): HTMLElement => m.querySelector(s) as HTMLElement
   const keys = m.querySelectorAll('.keys > div')
+  const watch = q('.watch')
+  if (link.standalone) watch.onclick = () => openVideo({ song: () => song, position, toggle, seek })
+  else watch.style.display = 'none'
   const media = (cmd: string): void => send('cp-media', { cmd })
   const toggle = (): void => {
     if (song) { song.position = Math.round(position()); songAt = Date.now(); song.playing = !song.playing }
     media('playpause')
+    update()
+  }
+  const seek = (seconds: number): void => {
+    if (!song) return
+    song.position = seconds
+    songAt = Date.now()
+    send('cp-seek', { seconds })
     update()
   }
   ;(keys[0] as HTMLElement).onclick = () => media('prev')
@@ -259,10 +271,7 @@ function buildMusic(grid: HTMLElement): void {
   q('.seek').onclick = (e) => {
     if (!song || !song.duration) return
     const r = q('.line').getBoundingClientRect()
-    song.position = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * song.duration
-    songAt = Date.now()
-    send('cp-seek', { seconds: song.position })
-    update()
+    seek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * song.duration)
   }
   const img = q('img') as HTMLImageElement
   let shown = ''
@@ -338,6 +347,7 @@ document.addEventListener('keydown', (e) => {
   if (!own) return
   e.preventDefault()
   if (e.repeat) return
+  if (videoOpen() && e.code !== 'Enter') { closeVideo(); if (!digit) return }
   if (digit) go(+digit[1] - 1)
   else if (e.code === 'KeyM') setMusic(!showMusic)
   else if (e.code === 'Escape') { if (camera !== null) closeCamera(); else if (showMusic) setMusic(false); else go(0) }
@@ -375,6 +385,7 @@ link.on('cp-do', ({ action: a, to }: ScreenAction) => {
   }
 })
 onCameras(() => { if (config && (camera !== null || (!showMusic && config.pages[page].kind === 'cameras'))) render() })
+window.addEventListener('cp-note', (e) => toast((e as CustomEvent).detail, true))
 link.on('cp-toast', (d) => toast(d.text, d.error))
 link.on('cp-song', (d) => { song = d; songAt = Date.now(); update() })
 link.on('cp-art', (d) => { art = d || ''; update() })

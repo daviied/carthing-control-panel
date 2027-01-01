@@ -14,6 +14,8 @@ export interface CoreOptions {
   openEditor?: (url: string) => Promise<void> | void
   /** Only in the desktop app: the Car Thing connection, and small album art. */
   desktop?: DesktopApi
+  /** Only in the desktop app: shows a window of the computer on the Car Thing */
+  video?: (message: unknown) => void
   loadArt?: (url: string) => Promise<string | null>
 }
 
@@ -139,6 +141,7 @@ export class Core {
         return void (async () => this.protect.picture(id, p?.size))().then((d) => reply(d), (e) => reply('', e.message))
       }
       case 'cp-cam-open': return void this.attempt(async () => this.o.send('cp-cam-presets', { id: String(p?.id), presets: await this.protect.presets(p?.id) }))
+      case 'cp-video': return this.o.video?.(p)
       case 'cp-ptz': return void this.attempt(() => this.protect.ptz(p))
       case 'cp-seek': {
         const s = Number(p?.seconds)

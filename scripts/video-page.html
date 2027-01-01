@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Test clip - YouTube</title>
+<style>body { margin: 0; background: #fff; font: 16px sans-serif; overflow: hidden; } canvas { position: absolute; left: 40px; top: 100px; } header { padding: 20px 40px; border-bottom: 1px solid #ccc; } aside { position: absolute; left: 720px; top: 100px; width: 230px; } p { position: absolute; left: 40px; top: 480px; width: 640px; }</style>
+<header>A web page with a video. The header stands still.</header><canvas width="640" height="360"></canvas><aside id="a"></aside><p id="p"></p>
+<script>
+a.innerHTML = '<div style="height:80px;background:#d8d8e8;margin-bottom:10px">Next video</div>'.repeat(6); p.textContent = 'A comment under the video. '.repeat(40)
+const c = document.querySelector('canvas').getContext('2d')
+let n = 0
+setInterval(() => { // like a film: a still top with a soft sky, and motion below it
+  n++
+  const g = c.createLinearGradient(0, 0, 640, 360); g.addColorStop(0, '#203a70'); g.addColorStop(1, '#a0c0f0'); c.fillStyle = g; c.fillRect(0, 0, 640, 360)
+  for (let i = 0; i < 40; i++) { c.fillStyle = `hsl(${i * 40},70%,50%)`; c.fillRect((i * 97 + n * (3 + (i % 5)) * 2) % 680 - 40, 40 + (i * 53) % 290, 60, 30) }
+}, 33)
+</script>

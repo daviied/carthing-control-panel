@@ -3,6 +3,7 @@ import { Link } from './link'
 // The desktop app writes these values into the page before it copies the page to the Car Thing.
 const { port, token } = (window as any).CONTROL_PANEL as { port: number; token: string }
 const listeners: Record<string, ((p: any) => void)[]> = {}
+const frames: ((b: Blob) => void)[] = []
 const up: (() => void)[] = []
 const down: ((d: boolean) => void)[] = []
 let ws: WebSocket | null = null
@@ -22,6 +23,7 @@ function connect(): void {
   s.onopen = () => { ws = s; last = Date.now(); down.forEach((f) => f(false)); up.forEach((f) => f()) }
   s.onmessage = (e) => {
     last = Date.now()
+    if (typeof e.data !== 'string') return frames.forEach((f) => f(e.data))
     const m = JSON.parse(e.data)
     ;(listeners[m.type] || []).forEach((f) => f(m.payload))
   }
@@ -38,6 +40,7 @@ export const link: Link = {
   standalone: true,
   send: (type, payload = {}) => { if (ws) ws.send(JSON.stringify({ type, payload })) },
   on: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn) },
+  onFrame: (fn) => { frames.push(fn) },
   onUp: (fn) => { up.push(fn) },
   onDown: (fn) => { down.push(fn) }
 }

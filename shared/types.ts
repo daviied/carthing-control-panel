@@ -189,6 +189,16 @@ export interface RemoteStatus {
   pairing: { name: string; code: string; error: string } | null
 }
 
+/** The copy of a computer window on the Car Thing */
+export interface VideoState {
+  state: 'off' | 'waiting' | 'list' | 'starting' | 'on'
+  message?: string
+  name?: string
+  /** Show the full window, not only the video in it */
+  whole?: boolean
+  windows?: { id: string; name: string; image: string }[]
+}
+
 export interface Program { name: string; target: string }
 
 export const SLOTS = 12
