@@ -32,6 +32,8 @@ export function cleanAction(a: any): Action | null {
     case 'unifi': {
       const item = str(a.item, 100).replace(/[^\w:./-]/g, '')
       const own = item.startsWith('device/') ? (['restart'] as const) : item.startsWith('port/') ? (['toggle', 'on', 'off', 'cycle'] as const) : (['toggle', 'on', 'off'] as const)
+      const speed = (v: unknown): number => { const n = Math.round(Number(v) * 1000) / 1000; return n > 0 && n <= 100000 ? n : 0 }
+      if (a.op === 'limit' && item.startsWith('rule/qos/')) return { type: 'unifi', item, op: 'limit', down: speed(a.down), up: speed(a.up) }
       return { type: 'unifi', item, op: oneOf<Extract<Action, { type: 'unifi' }>['op']>(a.op, own) }
     }
     case 'camera': return { type: 'camera', camera: str(a.camera, 64) }
@@ -127,7 +129,7 @@ export function cleanConfig(raw: any): Config {
         ...(behavior.show === 'result' ? { command: str(t.command, 8000), every: int(t.every, 1, 3600, 10) } : {}), ...behavior
       })
     }
-    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: oneOf(p?.kind, ['grid', 'mixer', 'cameras', 'projects'] as const), ...(PAIRS.includes(p?.keys) ? { keys: p.keys } : {}), tiles }
+    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: oneOf(p?.kind, ['grid', 'mixer', 'cameras', 'projects', 'qos'] as const), ...(PAIRS.includes(p?.keys) ? { keys: p.keys } : {}), tiles }
   })
   // Each page has its own button, or its own pair of buttons. There are only four buttons.
   const pairs = new Set<string>()

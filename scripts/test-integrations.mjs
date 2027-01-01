@@ -83,14 +83,14 @@ try {
     const net = unifi.got.net, { data: st } = await api('GET', 'state'), before = structuredClone(st.config), c = st.config
     const { data: l } = await api('GET', 'unifi'); assert.equal(l.message, '')
     assert.deepEqual(l.items.map((i) => [i.id, i.name, i.value]), [['wifi/w2', 'Guest', 'Off'], ['wifi/w1', 'Home', 'On'], ['client/aa:00:00:00:00:04', 'Console', 'Blocked'], ['client/aa:00:00:00:00:01', 'phone', 'Online'], ['client/aa:00:00:00:00:02', 'TV', 'Online'],
-      ['device/78:00:00:00:00:02', 'Hall AP', 'Online'], ['device/78:00:00:00:00:01', 'Switch', 'Online'], ['port/78:00:00:00:00:01/2', 'Switch: Port 2', 'On'], ['port/78:00:00:00:00:01/1', 'Switch: Uplink', 'On'], ['rule/policy/p1', 'Block kids (Firewall policy)', 'Off'], ['rule/traffic/t1', 'No games (Traffic rule)', 'On'], ['rule/forward/f1', 'Web (Port forward)', 'On']])
+      ['device/78:00:00:00:00:02', 'Hall AP', 'Online'], ['device/78:00:00:00:00:01', 'Switch', 'Online'], ['port/78:00:00:00:00:01/2', 'Switch: Port 2', 'On'], ['port/78:00:00:00:00:01/1', 'Switch: Uplink', 'On'], ['rule/policy/p1', 'Block kids (Firewall policy)', 'Off'], ['rule/qos/q2', 'Calls first (QoS policy)', 'On'], ['rule/qos/1f05a4d5-cfd9-4870-85ae-e3f02ea8540c', 'Limit kids (QoS policy)', 'Off'], ['rule/traffic/t1', 'No games (Traffic rule)', 'On'], ['rule/forward/f1', 'Web (Port forward)', 'On']])
     assert.ok(!JSON.stringify(l).includes('wifi-secret')); ok('finds the WiFi networks, clients, devices, ports, and rules')
     net.reads.length = 0; await new Promise((r) => setTimeout(r, 1500)); assert.deepEqual(net.reads, [])
     const ids = l.items.map((i) => i.id), show = [...ids, 'internet', 'latency', 'down', 'up', 'clients']
     c.pages[0].tiles = await Promise.all(show.slice(0, 12).map(async (item, slot) => ({ id: 'u' + slot, slot, label: item, icon: 'wifi', color: '#ffffff', ...(await api('POST', 'preset', { type: 'unifi', item, op: 'toggle' })).data })))
     c.pages[1].tiles = await Promise.all(show.slice(12).map(async (item, slot) => ({ id: 'v' + slot, slot, label: '$(unifi:wifi_clients/w1)', icon: 'wifi', color: '#ffffff', ...(await api('POST', 'preset', { type: 'unifi', item })).data })))
     assert.deepEqual((await api('PUT', 'config', c)).status, 200)
-    const now = () => core.panel.state.unifi, press = (id, hold) => core.panel.pressTile('u' + ids.indexOf(id), hold)
+    const now = () => core.panel.state.unifi, press = (id, hold) => { const i = ids.indexOf(id); return core.panel.pressTile(i < 12 ? 'u' + i : 'v' + (i - 12), hold) }
     await until(() => now().internet && now()['wifi_clients/w1'], 'values'); assert.deepEqual([now().internet, now().latency, now().down, now().up, now().clients, now()['wifi_clients/w1'], now()['rule/policy/p1']], ['Online', '12', '20.0 Mb/s', '100 kb/s', '2', '1', 'Off']); ok('shows the Internet status, the speed, and the clients')
     assert.equal(await press('wifi/w2'), 'Guest is on'); assert.equal(now()['wifi/w2'], 'On'); assert.deepEqual(net.writes.at(-1), ['PUT', '/api/s/default/rest/wlanconf/w2', { enabled: true }])
     assert.equal(await press('client/aa:00:00:00:00:01'), 'phone is blocked'); assert.equal(now()['client/aa:00:00:00:00:01'], 'Blocked'); assert.deepEqual(net.writes.at(-1)[2], { cmd: 'block-sta', mac: 'aa:00:00:00:00:01' })
@@ -100,14 +100,22 @@ try {
     const two = 'port/78:00:00:00:00:01/2'; await press(two); assert.deepEqual(net.writes.at(-1), ['PUT', '/api/s/default/rest/device/d1', { port_overrides: [{ port_idx: 1, name: 'Uplink', portconf_id: 'pc1', poe_mode: 'auto' }, { port_idx: 2, poe_mode: 'off', portconf_id: 'pc9' }] }]); assert.equal(now()[two], 'Off')
     await assert.rejects(press(two, true), /no power/); await press(two); assert.equal(net.device[0].port_table[1].poe_mode, 'auto'); await press(two, true); assert.deepEqual(net.writes.at(-1)[2], { cmd: 'power-cycle', mac: '78:00:00:00:00:01', port_idx: 2 })
     await press('device/78:00:00:00:00:02'); assert.deepEqual(net.writes.at(-1)[2], { cmd: 'restart', mac: '78:00:00:00:00:02', reboot_type: 'soft' }); assert.equal(now()['device/78:00:00:00:00:02'], 'Restarting'); ok('controls the power of a port, and restarts a device')
+    {
+      c.pages[2] = { ...c.pages[2], kind: 'qos', tiles: [] }; const q = '1f05a4d5-cfd9-4870-85ae-e3f02ea8540c'
+      c.pages[1].tiles[0].steps = [5.5, 20].map((down) => [{ type: 'unifi', item: 'rule/qos/' + q, op: 'limit', down, up: 0 }]); c.pages[1].tiles[1].steps = [[{ type: 'unifi', item: 'rule/qos/' + q, op: 'limit', down: 0, up: 3 }]]
+      await api('PUT', 'config', c); await until(() => core.panel.state.qos.length === 2 && now()['qos_limit/' + q], 'QoS page'); assert.equal(now()['qos_limit/' + q], '↓ 5 Mb/s'); assert.deepEqual(core.panel.state.qos, [{ id: q, name: 'Limit kids', limit: true }, { id: 'q2', name: 'Calls first', limit: false }])
+      const raw = structuredClone(net.qos[0]); assert.equal(await core.panel.pressTile('qos:' + q), 'Limit kids is on'); assert.deepEqual(net.writes.at(-1), ['PUT', '/v2/api/site/default/qos-rules/' + q, { ...raw, enabled: true }]); assert.equal(now()['rule/qos/' + q], 'On')
+      assert.equal(await core.panel.pressTile('v0'), 'Limit kids: ↓ 5.5 Mb/s'); await core.panel.pressTile('v0'); assert.deepEqual(net.writes.at(-1)[2], { ...raw, enabled: true, download_limit_kbps: 20000 }); assert.equal(now()['qos_limit/' + q], '↓ 20 Mb/s')
+      const n = net.writes.length; await assert.rejects(core.panel.pressTile('v1'), /no upload limit/); assert.equal(net.writes.length, n); ok('turns QoS policies on and off, and changes their limits')
+    }
     // This computer
     const os = createRequire(import.meta.url)('node:os'), real = os.networkInterfaces; os.networkInterfaces = () => ({ e: [{ mac: 'AA:00:00:00:00:02' }] })
     const n = net.writes.length; await assert.rejects(press('client/aa:00:00:00:00:02'), /computer that you use/); await assert.rejects(press(two), /uses this port/); await assert.rejects(press(two, true), /uses this port/)
     os.networkInterfaces = () => ({ w: [{ mac: 'aa:00:00:00:00:01' }] }); await assert.rejects(press('wifi/w1'), /uses Home/); os.networkInterfaces = real; assert.equal(net.writes.length, n); ok('does not lock out its own computer')
     unifi.expire(); await press('wifi/w2'); assert.equal(net.wlan[1].enabled, false); assert.equal(unifi.got.noToken, 0)
-    net.old = true; core.panel.network.cache.clear(); assert.equal((await api('GET', 'unifi')).data.items.filter((i) => i.kind === 'rule').length, 2)
+    net.old = true; core.panel.network.cache.clear(); assert.equal((await api('GET', 'unifi')).data.items.filter((i) => i.kind === 'rule').length, 4)
     net.denied = true; core.panel.network.cache.clear(); await assert.rejects(press('wifi/w1'), /permission/); assert.match((await api('GET', 'unifi')).data.message, /permission/); net.denied = net.old = false; ok('works with an older console, and tells if the user has no permission')
-    core.panel.network.cache.clear(); unifi.got.noProtect = true; const r = await protect({ op: 'connect', host, user: 'panel', password: 'secret-pw' }); assert.equal(r.state, 'ready', r.message); assert.equal((await api('GET', 'unifi')).data.items.length, 12)
+    core.panel.network.cache.clear(); unifi.got.noProtect = true; const r = await protect({ op: 'connect', host, user: 'panel', password: 'secret-pw' }); assert.equal(r.state, 'ready', r.message); assert.equal((await api('GET', 'unifi')).data.items.length, 14)
     unifi.got.noProtect = false; assert.equal((await protect({ op: 'connect', host, user: 'panel', password: 'secret-pw' })).cameras.length, 3); ok('works without access to the cameras')
     await api('PUT', 'config', before)
   }

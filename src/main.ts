@@ -2,7 +2,7 @@ import { link } from '#link'
 import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, SLOTS, Song, Target, targetName, Tile } from '../shared/types'
 import { view } from '../shared/vars'
 import { iconSvg } from '../shared/icons'
-import { projectTiles } from '../shared/projects'
+import { projectTiles, qosTiles } from '../shared/projects'
 import { buildOpen, closeBuild, openBuild } from './build'
 import { buildCameras, forgetPresets, onCameras } from './cameras'
 import { claudeOpen, closeClaude, openClaude } from './claude'
@@ -153,7 +153,7 @@ function mixerTiles(): Tile[] {
 // These pages change their buttons without a change of the configuration.
 const mixerSignature = (): string => {
   const kind = !showMusic && camera === null ? config!.pages[page].kind : ''
-  return kind === 'mixer' || kind === 'projects' ? kind + (kind === 'mixer' ? mixerTiles() : projectTiles(state.projects || [])).map((t) => t.id).join('|') : ''
+  return kind === 'mixer' || kind === 'projects' || kind === 'qos' ? kind + (kind === 'mixer' ? mixerTiles() : kind === 'qos' ? qosTiles(state.qos || []) : projectTiles(state.projects || [])).map((t) => t.id + (kind === 'qos' ? t.label : '')).join('|') : ''
 }
 
 function message(text: string, button?: string): void {
@@ -202,9 +202,10 @@ function render(): void {
   if (p.kind !== 'mixer') dial = 'master'
   mixerKey = mixerSignature()
   if (p.kind === 'cameras') { buildCameras(grid, '', openCamera, null); return update() }
-  const tiles = p.kind === 'mixer' ? mixerTiles() : p.kind === 'projects' ? projectTiles(state.projects || []) : p.tiles
+  const tiles = p.kind === 'mixer' ? mixerTiles() : p.kind === 'projects' ? projectTiles(state.projects || []) : p.kind === 'qos' ? qosTiles(state.qos || []) : p.tiles
   tiles.forEach((t) => grid.appendChild(buildTile(t, p.kind === 'mixer')))
   if (!tiles.length && p.kind === 'projects') message('No projects now. Work with Claude Code or push to GitHub, and the buttons show here.')
+  else if (!tiles.length && p.kind === 'qos') message('No QoS policies. Make one in UniFi Network, and connect the UniFi console in the editor.')
   else if (!tiles.length) message('This page has no buttons.', 'Open the editor on your computer')
   update()
 }

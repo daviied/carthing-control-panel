@@ -1,8 +1,8 @@
 import { networkInterfaces } from 'node:os'
-import { Action, Config, UnifiItem, UnifiKind, UnifiStatus } from '../shared/types'
+import { Action, Config, QosPolicy, UnifiItem, UnifiKind, UnifiStatus } from '../shared/types'
 
 type Raw = any
-type Source = 'health' | 'sta' | 'user' | 'wlan' | 'device' | 'traffic' | 'policy' | 'firewall' | 'forward' | 'route'
+type Source = 'health' | 'sta' | 'user' | 'wlan' | 'device' | 'traffic' | 'policy' | 'firewall' | 'forward' | 'route' | 'qos'
 /** Sends a request with the sign-in of the console */
 export interface UnifiConsole { ready(): boolean; raw(method: string, path: string, body?: unknown): Promise<Buffer> }
 
@@ -11,10 +11,11 @@ const SOURCES: Record<Source, { path: string; v2?: boolean; ms: number }> = {
   health: { path: '/stat/health', ms: 5000 }, sta: { path: '/stat/sta', ms: 10000 }, user: { path: '/rest/user', ms: 30000 },
   wlan: { path: '/rest/wlanconf', ms: 15000 }, device: { path: '/stat/device', ms: 10000 }, forward: { path: '/rest/portforward', ms: 30000 },
   firewall: { path: '/rest/firewallrule', ms: 30000 }, policy: { path: '/firewall-policies', v2: true, ms: 30000 },
-  traffic: { path: '/trafficrules', v2: true, ms: 30000 }, route: { path: '/trafficroutes', v2: true, ms: 30000 }
+  traffic: { path: '/trafficrules', v2: true, ms: 30000 }, route: { path: '/trafficroutes', v2: true, ms: 30000 },
+  qos: { path: '/qos-rules', v2: true, ms: 15000 }
 }
-const RULES: Source[] = ['policy', 'traffic', 'route', 'firewall', 'forward']
-const KIND = { policy: 'Firewall policy', traffic: 'Traffic rule', route: 'Traffic route', firewall: 'Firewall rule', forward: 'Port forward' } as Record<string, string>
+const RULES: Source[] = ['qos', 'policy', 'traffic', 'route', 'firewall', 'forward']
+const KIND = { qos: 'QoS policy', policy: 'Firewall policy', traffic: 'Traffic rule', route: 'Traffic route', firewall: 'Firewall rule', forward: 'Port forward' } as Record<string, string>
 
 /** The live values that the buttons and the macros use */
 export const unifiNames = (c: Config): string[] => [...new Set([...JSON.stringify([c.pages, c.macros]).matchAll(/\bunifi:([\w:./-]{1,100})/g)].map((m) => m[1]))].slice(0, 120)
@@ -22,8 +23,10 @@ export const unifiNames = (c: Config): string[] => [...new Set([...JSON.stringif
 const needs = (name: string): Source[] => {
   const [kind, id] = name.split('/')
   return kind === 'clients' ? ['sta'] : kind === 'wifi' ? ['wlan'] : kind === 'wifi_clients' ? ['wlan', 'sta'] : kind === 'client' ? ['sta', 'user'] : kind === 'device' || kind === 'port' ? ['device']
-    : kind === 'rule' ? (RULES.includes(id as Source) ? [id as Source] : []) : ['health']
+    : kind === 'qos_limit' ? ['qos'] : kind === 'rule' ? (RULES.includes(id as Source) ? [id as Source] : []) : ['health']
 }
+/** The speed limits of a QoS policy, for example "↓ 5 Mb/s ↑ 1 Mb/s" */
+const limitOf = (r: Raw): string => [['↓', r?.download_limit_kbps], ['↑', r?.upload_limit_kbps]].filter(([, v]) => typeof v === 'number' && v > 0).map(([a, v]) => `${a} ${v >= 1000 ? Math.round(v / 100) / 10 + ' Mb/s' : v + ' kb/s'}`).join(' ')
 const nameOf = (r: Raw): string => String(r?.name || r?.description || r?.hostname || r?.model || r?.mac || 'No name').slice(0, 60)
 const mac = (r: Raw): string => String(r?.mac || '').toLowerCase()
 const rate = (bytes: unknown): string | null => {
@@ -45,7 +48,7 @@ export class UnifiNetwork {
   private queue: Promise<unknown> = Promise.resolve()
   private busy = false
 
-  constructor(private console: UnifiConsole, private config: () => Config, private state: Record<string, string>, private onState: () => void) {}
+  constructor(private console: UnifiConsole, private config: () => Config, private state: Record<string, string>, private onState: () => void, private onQos: (list: QosPolicy[]) => void = () => {}) {}
 
   /** The console or the user changed. */
   reset(): void { this.cache.clear(); this.site = ''; this.restarts.clear(); for (const k of Object.keys(this.state)) delete this.state[k]; this.onState() }
@@ -82,13 +85,19 @@ export class UnifiNetwork {
 
   /** Reads only the lists that the buttons need. */
   async refresh(): Promise<void> {
-    const names = unifiNames(this.config())
+    const names = this.names()
     if (this.busy || !this.console.ready()) return
     this.busy = true
     try { await Promise.allSettled([...new Set(names.flatMap(needs))].map((s) => this.load(s))) } finally { this.busy = false }
-    this.update(names)
+    this.update()
   }
-  private update(names = unifiNames(this.config())): void {
+  private page(): boolean { return this.config().pages.some((p) => p.kind === 'qos') }
+  private names(): string[] {
+    const all = this.page() ? ['rule/qos/', ...(this.have('qos') || []).slice(0, 12).flatMap((r) => [`rule/qos/${r._id}`, `qos_limit/${r._id}`])] : []
+    return [...new Set([...unifiNames(this.config()), ...all])]
+  }
+  private update(names = this.names()): void {
+    this.onQos(this.page() ? (this.have('qos') || []).filter((r) => /^[\w-]{1,60}$/.test(r?._id)).map((r) => ({ id: r._id, name: nameOf(r), limit: !!limitOf(r) })) : [])
     const before = JSON.stringify(this.state)
     for (const k of Object.keys(this.state)) if (!names.includes(k)) delete this.state[k]
     for (const n of names) { const v = this.value(n); if (v === null) delete this.state[n]; else this.state[n] = v }
@@ -125,6 +134,7 @@ export class UnifiNetwork {
         return up ? 'Online' : d.state === 4 ? 'Updating' : d.state === 5 ? 'Starting' : 'Offline'
       }
       case 'port': { const p = this.port(id, more); return p ? on(p.poe_mode !== 'off') : null }
+      case 'qos_limit': return limitOf(this.have('qos')!.find((x) => x._id === id)) || null
       case 'rule': { const r = this.have(id as Source)!.find((x) => x._id === more); return r ? on(r.enabled) : null }
     }
     return null
@@ -159,7 +169,7 @@ export class UnifiNetwork {
     this.queue = p.catch(() => {})
     return p
   }
-  private async change({ item, op }: Extract<Action, { type: 'unifi' }>): Promise<string> {
+  private async change({ item, op, down, up }: Extract<Action, { type: 'unifi' }>): Promise<string> {
     if (!item) throw new Error('Nothing is set. Select a UniFi item in the editor.')
     const [kind, id, more] = item.split('/'), gone = new Error('This UniFi item does not exist now')
     const done = (s: Source): void => { const c = this.cache.get(s); if (c) c.at = Date.now(); this.update() }
@@ -219,6 +229,19 @@ export class UnifiNetwork {
     if (kind === 'rule' && RULES.includes(id as Source)) {
       const s = id as Source, r = (await this.load(s, true)).find((x) => x._id === more)
       if (!r) throw gone
+      if (op === 'limit') {
+        // The name of a field is sure only if the policy has it already.
+        const next = { ...r }, set = (k: string, v: number | undefined, what: string): void => {
+          if (!v) return
+          if (typeof r[k] !== 'number') throw new Error(`${nameOf(r)} has no ${what} limit. Set one in UniFi first.`)
+          next[k] = Math.round(v * 1000)
+        }
+        if (s !== 'qos' || (!down && !up)) throw new Error('No limit is set. Set it in the editor.')
+        set('download_limit_kbps', down, 'download'); set('upload_limit_kbps', up, 'upload')
+        await this.request('PUT', `${SOURCES[s].path}/${more}`, next, true)
+        Object.assign(r, next); done(s)
+        return `${nameOf(r)}: ${limitOf(r)}`
+      }
       const on = want(!!r.enabled)
       await this.request('PUT', `${SOURCES[s].path}/${more}`, { ...r, enabled: on }, SOURCES[s].v2)
       r.enabled = on; done(s)

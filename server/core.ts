@@ -44,7 +44,7 @@ export class Core {
     }
     this.panel = new Panel(createBackend(), () => this.store.config, state, (a) => o.send('cp-do', a),
     (e) => o.send('cp-toast', { text: e.message, error: true }), dirname(this.store.file))
-    this.panel.network = this.protect.other = new UnifiNetwork(this.protect, () => this.store.config, this.panel.state.unifi, state)
+    this.panel.network = this.protect.other = new UnifiNetwork(this.protect, () => this.store.config, this.panel.state.unifi, state, (l) => { if (JSON.stringify(l) !== JSON.stringify(this.panel.state.qos)) { this.panel.state.qos = l; state() } })
   }
 
   async start(): Promise<void> {

@@ -174,7 +174,7 @@ const PRESETS = [
   ['Next audio output', { type: 'output', device: 'next' }, 'headphones', 'Next output'], ['Lock', { type: 'system', cmd: 'lock' }, 'lock', 'Lock'],
   ['GitHub build: press shows the progress', { type: 'build', repo: '', view: 'progress' }, 'git-branch', 'Build'], ['GitHub build: press opens the page', { type: 'build', repo: '', view: 'page' }, 'git-branch', 'Build'],
   ['Newest project: build', { type: 'build', repo: 'auto1', view: 'progress' }, 'git-branch', '$(project:1)'], ['Newest project: Claude chat', { type: 'claude', chat: 'auto1' }, 'message-circle', '$(chat:1)'], ['Stock price', { type: 'stock', symbol: 'AAPL' }, 'none', 'AAPL $(stock_change:AAPL)'], ['Claude', { type: 'claude', chat: '' }, 'message-circle', 'Claude'], ['Camera', { type: 'camera', camera: '' }, 'cctv', 'Cameras'],
-  ['UniFi: turn something on or off, or restart', { type: 'unifi', item: '', op: 'toggle' }, 'network', 'UniFi'], ['UniFi: Internet status', { type: 'unifi', item: 'internet' }, 'globe', 'Internet $(unifi:latency)'],
+  ['UniFi: turn something on or off, or restart', { type: 'unifi', item: '', op: 'toggle' }, 'network', 'UniFi'], ['UniFi: QoS policy on or off', { type: 'unifi', item: '', op: 'toggle' }, 'gauge', 'UniFi'], ['UniFi: Internet status', { type: 'unifi', item: 'internet' }, 'globe', 'Internet $(unifi:latency)'],
   ['UniFi: Internet speed', { type: 'unifi', item: 'down' }, 'download', '↑ $(unifi:up)'], ['UniFi: number of clients', { type: 'unifi', item: 'clients' }, 'users', 'Clients'],
   ['Clock', { type: 'monitor', metric: 'clock' }, 'clock', 'Clock'], ['CPU load', { type: 'monitor', metric: 'cpu' }, 'cpu', 'CPU'], ['Memory use', { type: 'monitor', metric: 'ram' }, 'memory-stick', 'Memory'],
   ['GPU load', { type: 'monitor', metric: 'gpu' }, 'gpu', 'GPU'], ['CPU temperature', { type: 'monitor', metric: 'temp' }, 'thermometer', 'CPU temp'], ['Network speed', { type: 'monitor', metric: 'net' }, 'network', 'Network']
@@ -257,7 +257,7 @@ function drawPanel() {
     ...(cfg.pages.length < S.maxPages ? [h('button', { onclick: addPage }, '+ Page')] : []))
   const g = $('grid')
   if (cur().kind !== 'grid') {
-    g.replaceChildren(h('p', { className: 'hint', style: { gridColumn: '1 / 5', padding: '60px 20px', textAlign: 'center' } }, cur().kind === 'projects' ? 'A project page fills itself with the Claude chat and the GitHub build of each project that you work on. See "Projects" at the top of this page.' : cur().kind === 'cameras' ? 'A camera page shows the cameras of UniFi Protect. Tap a camera to make it large and to move it.' : 'A mixer page shows the main volume, the microphone, and each app that plays audio. It fills itself.'))
+    g.replaceChildren(h('p', { className: 'hint', style: { gridColumn: '1 / 5', padding: '60px 20px', textAlign: 'center' } }, cur().kind === 'qos' ? 'A QoS page shows all QoS policies of UniFi Network with their speed limits. Tap a policy to turn it on or off. Connect "UniFi console" at the top of this page first.' : cur().kind === 'projects' ? 'A project page fills itself with the Claude chat and the GitHub build of each project that you work on. See "Projects" at the top of this page.' : cur().kind === 'cameras' ? 'A camera page shows the cameras of UniFi Protect. Tap a camera to make it large and to move it.' : 'A mixer page shows the main volume, the microphone, and each app that plays audio. It fills itself.'))
     return
   }
   g.replaceChildren(...Array.from({ length: S.slots }, (_, slot) => {
@@ -294,7 +294,7 @@ function drawPagebar() {
   $('pagebar').replaceChildren(
     h('input', { value: p.name, maxLength: 20, 'aria-label': 'Page name', oninput: (e) => { p.name = e.target.value; changed() } }),
     h('select', { style: { width: '150px' }, 'aria-label': 'Page type', onchange: (e) => { p.kind = e.target.value; sel = null; draw(); changed(false) } },
-      h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page'), h('option', { value: 'cameras', selected: p.kind === 'cameras' }, 'Camera page'), h('option', { value: 'projects', selected: p.kind === 'projects' }, 'Project page (automatic)')),
+      h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page'), h('option', { value: 'cameras', selected: p.kind === 'cameras' }, 'Camera page'), h('option', { value: 'projects', selected: p.kind === 'projects' }, 'Project page (automatic)'), h('option', { value: 'qos', selected: p.kind === 'qos' }, 'QoS page (automatic)')),
     h('select', { style: { width: '150px' }, 'aria-label': 'Top buttons', onchange: (e) => { if (e.target.value) p.keys = e.target.value; else delete p.keys; draw(); changed(false) } },
       h('option', { value: '', selected: !p.keys, disabled: !!p.keys && ones.length > 3 }, p.keys ? 'One button' : `Button ${ones.indexOf(p) + 1}`),
       ...S.pairs.map((k) => h('option', { value: k, selected: p.keys === k, disabled: (!p.keys && ones.length < 2) || cfg.pages.some((x) => x !== p && x.keys === k) }, `Buttons ${k[0]} + ${k[1]}`))),
@@ -404,14 +404,15 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
     case 'claude': return [field('Chat', select(a.chat, [['', 'The list of chats'], ...AUTO.map((n) => ['auto' + n, n === 1 ? 'Automatic: newest project' : `Automatic: project ${n}`]), ...(S.device?.claude.chats || []).map((c) => [c.id, c.name])], (v) => { a.chat = v; onpick(/^auto/.test(v) ? `$(chat:${v[4]})` : S.device?.claude.chats.find((c) => c.id === v)?.name || 'Claude', null); changed() }), S.device ? 'Add chats in "Claude chats" at the top of this page' : 'Only in the desktop app')]
     case 'unifi': {
       const kind = a.item.split('/')[0], what = { client: ['Block, or allow again', 'Allow', 'Block'], port: ['Turn power on or off', 'Turn power on', 'Turn power off'] }[kind] || ['Turn on or off', 'Turn on', 'Turn off']
-      const ops = kind === 'device' ? [['restart', 'Restart']] : [['toggle', what[0]], ['on', what[1]], ['off', what[2]], ...(kind === 'port' ? [['cycle', 'Turn power off and on again']] : [])]
+      const ops = kind === 'device' ? [['restart', 'Restart']] : [['toggle', what[0]], ['on', what[1]], ['off', what[2]], ...(a.item.startsWith('rule/qos/') ? [['limit', 'Set the speed limit']] : []), ...(kind === 'port' ? [['cycle', 'Turn power off and on again']] : [])]
       return [unifiPicker(a.item, (v, x) => {
         const old = a.item, t = cur().tiles.find((y) => y.id === sel)
         a.item = v
-        const k = v.split('/')[0]; if (k !== kind) a.op = k === 'device' ? 'restart' : 'toggle'
+        const k = v.split('/')[0]; if (k !== kind || (a.op === 'limit' && !v.startsWith('rule/qos/'))) a.op = k === 'device' ? 'restart' : 'toggle'
         if (t && [...t.steps.flat(), ...t.hold].includes(a) && t.show === 'unifi:' + old) moveUnifi(t, old, v, x)
-        else { onpick(unifiLabel(x), UNIFI[k]?.[1]); redraw() }
-      }), ...(a.item ? [field('Function', select(a.op, ops, (v) => { a.op = v; changed(false) }))] : [])]
+        else { onpick(unifiLabel(x), unifiIcon(v)); redraw() }
+      }), ...(a.item ? [field('Function', select(a.op, ops, (v) => { a.op = v; redraw() }))] : []),
+      ...(a.op === 'limit' ? [['down', 'Download limit, Mb/s'], ['up', 'Upload limit, Mb/s']].map(([k, l]) => field(l, h('input', { type: 'number', min: 0, max: 100000, step: 'any', value: a[k] || '', placeholder: 'No change', oninput: (e) => { a[k] = +e.target.value || 0; changed(false) } }), k === 'up' ? 'The policy must have this limit in UniFi already' : null)) : [])]
     }
     case 'camera': return [field('Camera', select(a.camera, [['', 'All cameras'], ...S.protect.cameras.map((c) => [c.id, c.name])], (v) => { a.camera = v; onpick(S.protect.cameras.find((c) => c.id === v)?.name || 'Cameras', null); changed() }), S.protect.state === 'off' ? 'Connect UniFi Protect at the top of this page first' : null)]
     case 'page': return [field('Page', select(a.page, [['next', 'Next page'], ['prev', 'Previous page'], ...cfg.pages.map((p) => [p.id, p.name])], (v) => { a.page = v; changed(false) }))]
@@ -424,6 +425,7 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
 }
 // ---- UniFi Network. The list is large, so the page gets it only when it is necessary.
 const UNIFI = { wifi: ['WiFi', 'wifi'], client: ['Clients', 'monitor'], device: ['UniFi devices', 'router'], port: ['Ports with power (PoE)', 'plug'], rule: ['Rules and port forwards', 'shield'] }
+const unifiIcon = (v) => v.startsWith('rule/qos/') ? 'gauge' : UNIFI[v.split('/')[0]]?.[1]
 let unifiAt = 0
 function loadUnifi(force) {
   if (!force && Date.now() - unifiAt < 60000) return
@@ -445,9 +447,9 @@ function moveUnifi(t, old, now, x) {
   const k = now.split('/')[0], was = old.split('/')[0], names = ['', 'UniFi', unifiLabel(unifiItem(old))]
   t.show = 'unifi:' + now
   if (names.includes(t.label)) t.label = unifiLabel(x)
-  if (!t.image && (t.icon === 'network' || t.icon === UNIFI[was]?.[1])) t.icon = UNIFI[k]?.[1] || t.icon
+  if (!t.image && ['network', 'gauge', unifiIcon(old)].includes(t.icon)) t.icon = unifiIcon(now) || t.icon
   for (const r of t.rules) if (r.name === 'unifi:' + old) r.name = 'unifi:' + now
-  for (const a of [...t.steps.flat(), ...t.hold]) if (a.type === 'unifi' && (a.item === old || a.item === now)) { a.item = now; if (k !== was) a.op = k === 'device' ? 'restart' : 'toggle' }
+  for (const a of [...t.steps.flat(), ...t.hold]) if (a.type === 'unifi' && (a.item === old || a.item === now)) { a.item = now; if (k !== was || a.op === 'limit') a.op = k === 'device' ? 'restart' : 'toggle' }
   if (k === 'port' && !t.hold.length) t.hold = [{ type: 'unifi', item: now, op: 'cycle' }]
   else if (was === 'port') t.hold = t.hold.filter((a) => a.type !== 'unifi')
   // A restart or no power can stop the work of other people, so one tap is not sufficient.
@@ -463,7 +465,7 @@ const varOptions = () => {
   const stocks = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bstock(?:_change)?:([A-Za-z0-9.^=-]{1,20})/g)].map((m) => m[1].toUpperCase()))
   const builds = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bbuild(?:_title)?:(auto[1-6]|[\w.-]+\/[\w.-]+(?:@[\w./-]+)?)/g)].map((m) => m[1]))
   const unifi = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/(?:\bunifi:|"item":")(\w+\/[\w:./-]{1,100})/g)].map((m) => m[1].replace(/^wifi_clients/, 'wifi')))
-  const unifiVars = [...unifi].flatMap((n) => { const x = unifiItem(n)?.name || n; return [['unifi:' + n, `UniFi: ${x}`], ...(n.startsWith('wifi/') ? [['unifi:' + n.replace('wifi/', 'wifi_clients/'), `UniFi: clients of ${x}`]] : [])] })
+  const unifiVars = [...unifi].flatMap((n) => { const x = unifiItem(n)?.name || n; return [['unifi:' + n, `UniFi: ${x}`], ...(n.startsWith('wifi/') ? [['unifi:' + n.replace('wifi/', 'wifi_clients/'), `UniFi: clients of ${x}`]] : []), ...(n.startsWith('rule/qos/') ? [['unifi:' + n.replace('rule/qos/', 'qos_limit/'), `UniFi: speed limit of ${x}`]] : [])] })
   return [...S.vars, ...unifiVars, ...[...builds].flatMap((n) => [['build:' + n, `GitHub build: ${n}`], ['build_title:' + n, `GitHub commit: ${n}`]]), ...[...stocks].flatMap((n) => [['stock:' + n, `Stock price: ${n}`], ['stock_change:' + n, `Stock change today, percent: ${n}`]]), ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n]), ...cfg.macros.map((m) => ['macro:' + m.name, `Macro loop runs: ${m.name} (yes / no)`])]
 }
 const colorRow = (value, onpick, none) => h('div', { className: 'colors' },

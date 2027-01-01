@@ -1,4 +1,4 @@
-import { Config, Project, Tile } from './types'
+import { Config, Project, QosPolicy, SLOTS, Tile } from './types'
 import { preset } from './config'
 
 /** "auto1" is the newest project, "auto2" is the next one. */
@@ -16,3 +16,7 @@ export function projectTiles(list: Project[]): Tile[] {
   })
   return tiles
 }
+
+/** The buttons of a QoS page: one for each policy of UniFi Network */
+export const qosTiles = (list: QosPolicy[]): Tile[] => list.slice(0, SLOTS).map((p, slot) =>
+  ({ id: `qos:${p.id}`, slot, label: p.name.replace(/\$\(/g, '(') + (p.limit ? `\n$(unifi:qos_limit/${p.id})` : ''), icon: 'gauge', color: '#e8eaed', ...preset({ type: 'unifi', item: `rule/qos/${p.id}`, op: 'toggle' })! }))

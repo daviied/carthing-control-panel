@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { Action, AudioState, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, Song, Target, targetName } from '../shared/types'
 import { expand } from '../shared/vars'
 import { Backend } from './platform/types'
-import { autoOf, projectTiles, usesAuto } from '../shared/projects'
+import { autoOf, projectTiles, qosTiles, usesAuto } from '../shared/projects'
 import { GitHub } from './github'
 import { Projects } from './projects'
 import { Stocks } from './stocks'
@@ -167,7 +167,7 @@ export class Panel {
 
   /** A press runs the next step. "from" is the screen, for actions that change the screen. */
   async pressTile(id: string, hold = false, from: string | null = null): Promise<string | void> {
-    const tile = [...this.config().pages.flatMap((p) => p.tiles), ...projectTiles(this.state.projects)].find((t) => t.id === id)
+    const tile = [...this.config().pages.flatMap((p) => p.tiles), ...projectTiles(this.state.projects), ...qosTiles(this.state.qos)].find((t) => t.id === id)
     if (!tile) throw new Error('This button does not exist now')
     if (hold) return this.runList(tile.hold, from, id)
     const now = (this.state.steps[id] || 0) % tile.steps.length

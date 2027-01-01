@@ -20,7 +20,7 @@ export type Action =
   | { type: 'delay'; ms: number }
   | { type: 'macro'; macro: string; mode: 'times' | 'loop'; times: number } // a loop runs until the next press
   | { type: 'stopmacros' }
-  | { type: 'unifi'; item: string; op: 'toggle' | 'on' | 'off' | 'restart' | 'cycle' } // for a client, "off" blocks it
+  | { type: 'unifi'; item: string; op: 'toggle' | 'on' | 'off' | 'restart' | 'cycle' | 'limit'; down?: number; up?: number } // for a client, "off" blocks it. The limits are in Mb/s
   // These run on the screen:
   | { type: 'dial'; target: Target }
   | { type: 'page'; page: string } // page id, "next", or "prev"
@@ -69,7 +69,7 @@ export interface Tile {
 export interface Page {
   id: string
   name: string
-  kind: 'grid' | 'mixer' | 'cameras' | 'projects'
+  kind: 'grid' | 'mixer' | 'cameras' | 'projects' | 'qos'
   /** Two top buttons, for example '12'. Pages without this use one top button each. */
   keys?: string
   tiles: Tile[]
@@ -117,6 +117,8 @@ export interface PanelState {
   builds: Record<string, Build>
   /** Values of UniFi Network, for example "wifi/<id>": "On" */
   unifi: Record<string, string>
+  /** All QoS policies, for the QoS page */
+  qos: QosPolicy[]
   /** The newest first */
   projects: Project[]
 }
@@ -126,6 +128,7 @@ export interface ProjectStatus { on: boolean; days: number; list: (Project & { i
 export interface BuildJob { name: string; status: string; step: string; done: number; total: number; seconds: number }
 /** The progress of one build. "usual" is the time of the last good build in seconds, or 0. */
 export interface BuildView { name: string; repo: string; branch: string; title: string; status: string; message: string; seconds: number; usual: number; part: number; jobs: BuildJob[] }
+export interface QosPolicy { id: string; name: string; limit: boolean }
 export type UnifiKind = 'wifi' | 'client' | 'device' | 'port' | 'rule'
 export interface UnifiItem { id: string; kind: UnifiKind; name: string; value: string }
 export interface UnifiStatus { items: UnifiItem[]; message: string }
@@ -159,7 +162,7 @@ export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' 
 export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
   sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null },
-  steps: {}, results: {}, vars: {}, loops: [], stocks: {}, builds: {}, projects: [], unifi: {}
+  steps: {}, results: {}, vars: {}, loops: [], stocks: {}, builds: {}, projects: [], unifi: {}, qos: []
 }
 
 export interface Song {

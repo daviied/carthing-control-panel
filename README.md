@@ -133,7 +133,10 @@ Use the preset **UniFi: turn something on or off, or restart**, and select an it
 | Client | Block, or allow again | Online / Offline / Blocked |
 | UniFi device | Restart | Online / Offline / Restarting |
 | PoE port | Power on or off. Hold: off and on again | On / Off |
+| QoS policy | On or off, or set a new speed limit | On / Off, and its speed limit |
 | Firewall policy, traffic rule, traffic route, port forward | On or off | On / Off |
+
+**QoS:** set the type of a page to **QoS page (automatic)** to see all QoS policies with their limits. A tap turns a policy on or off. To change a limit, give a button the function **Set the speed limit**. For two speeds on one button, use **Different actions for the next press**. The app can change a limit only if the policy has that limit in UniFi already, and it cannot make new policies.
 
 Other presets show the Internet status, its speed and latency, and the number of clients. A restart and a port need two taps.
 
