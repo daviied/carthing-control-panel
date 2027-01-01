@@ -27,6 +27,7 @@ export function cleanAction(a: any): Action | null {
     case 'macro': return { type: 'macro', macro: str(a.macro, 40), mode: oneOf(a.mode, ['times', 'loop'] as const), times: int(a.times, 1, 1000, 1) }
     case 'stopmacros': return { type: 'stopmacros' }
     case 'music': return { type: 'music' }
+    case 'claude': return { type: 'claude', chat: str(a.chat, 40) }
     case 'camera': return { type: 'camera', camera: str(a.camera, 64) }
     default: return null
   }

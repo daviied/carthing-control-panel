@@ -139,5 +139,20 @@ svg { display: block; width: 100%; height: 100%; }
 #video .list > div:active { background: #2a3038; }
 #video .list img { display: block; width: 248px; height: 140px; object-fit: contain; background: #000; }
 #video .list span { display: block; padding: 10px 12px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Claude */
+#claude { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #0c0e11; z-index: 4; }
+#claude canvas { position: absolute; top: 0; left: 0; width: 736px; height: 480px; visibility: hidden; }
+#claude.on canvas { visibility: visible; }
+#claude .text { position: absolute; top: 50%; left: 50px; width: 636px; transform: translateY(-50%); text-align: center; font-size: 24px; font-weight: 600; line-height: 1.35; }
+#claude.list .text:not(:empty) + .list { display: none; }
+#claude .side { position: absolute; top: 0; right: 0; bottom: 0; width: 64px; display: flex; flex-direction: column; background: #191d23; }
+#claude .side > div { height: 84px; padding: 27px 17px; } #claude .side svg { width: 30px; height: 30px; }
+#claude .side > div:active { background: #2a3038; }
+#claude .side .end { margin-top: auto; background: #ffb02e; color: #0c0e11; }
+#claude.list .all { visibility: hidden; }
+#claude > .list { position: absolute; top: 0; left: 0; width: 736px; height: 100%; overflow-y: auto; padding: 10px; }
+#claude:not(.list) > .list { display: none; }
+#claude > .list > div { margin-bottom: 8px; padding: 24px 22px; border-radius: 12px; background: #191d23; font-size: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#claude > .list > div:active { background: #2a3038; }
 #app.down { opacity: .35; }
 #wait { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; align-items: center; justify-content: center; text-align: center; padding: 0 80px; background: rgba(12, 14, 17, .94); font-size: 28px; font-weight: 600; }

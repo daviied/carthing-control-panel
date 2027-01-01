@@ -16,6 +16,7 @@ export interface CoreOptions {
   desktop?: DesktopApi
   /** Only in the desktop app: shows a window of the computer on the Car Thing */
   video?: (message: unknown) => void
+  claude?: (message: unknown) => void
   loadArt?: (url: string) => Promise<string | null>
 }
 
@@ -142,6 +143,7 @@ export class Core {
       }
       case 'cp-cam-open': return void this.attempt(async () => this.o.send('cp-cam-presets', { id: String(p?.id), presets: await this.protect.presets(p?.id) }))
       case 'cp-video': return this.o.video?.(p)
+      case 'cp-claude': return this.o.claude?.(p)
       case 'cp-ptz': return void this.attempt(() => this.protect.ptz(p))
       case 'cp-seek': {
         const s = Number(p?.seconds)

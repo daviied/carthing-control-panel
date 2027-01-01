@@ -60,6 +60,20 @@ On the music screen, tap **Watch here**. The app looks for the window that plays
 - Services with copy protection, such as Netflix, can show a black picture.
 - Ubuntu with Wayland asks you to select the window on the computer each time.
 
+## Claude chats
+
+Read a Claude chat on the Car Thing while Claude writes.
+
+1. In the editor, open **Claude chats**, click **Open Claude**, and sign in. If Google refuses the sign-in in that window, use your email address.
+2. Open a chat in that window, and select **Add this chat to the Car Thing** in its menu. Or paste the link of a chat. Links to Claude Code sessions (`claude.ai/code/…`) work also.
+3. Give a button the action **Car Thing: open a Claude chat**. Select one chat, or the list of chats.
+
+On the Car Thing, move the text with a finger. The view follows new text until you scroll up. The orange button goes back to the end.
+
+- The Car Thing cannot send messages.
+- The app opens the normal web page of Claude, because there is no official interface for these chats. A change to the site can break this function.
+- The sign-in stays in the data folder of this app on your computer, as in a web browser. A person who can use the Car Thing can read the chats in the list.
+
 ## Cameras (UniFi Protect)
 
 1. On the UniFi console, make a local user for this app ("Restrict to local access only") with access to Protect: view, and PTZ control.

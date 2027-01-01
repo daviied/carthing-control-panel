@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DeviceStatus } from '../shared/types'
 import { Core } from '../server/core'
+import { Claude, claudeDefaults } from './claude'
 import { CarThing } from './device'
 import { createIdentity, Identity } from './identity'
 import { Remote, remoteDefaults } from './remote'
@@ -16,7 +17,7 @@ import { updateDefaults, Updater } from './update'
 
 // ---- settings
 const settingsFile = join(app.getPath('userData'), 'settings.json')
-const settings = { token: randomBytes(24).toString('hex'), brightness: 80, firstRun: true, identity: null as Identity | null, remote: remoteDefaults(), update: updateDefaults(), version: '', reopen: false }
+const settings = { token: randomBytes(24).toString('hex'), brightness: 80, firstRun: true, identity: null as Identity | null, remote: remoteDefaults(), update: updateDefaults(), claude: claudeDefaults(), version: '', reopen: false }
 try { Object.assign(settings, JSON.parse(readFileSync(settingsFile, 'utf8'))) } catch { /* first start */ }
 const saveSettings = (): void => {
   mkdirSync(dirname(settingsFile), { recursive: true })
@@ -75,6 +76,7 @@ let screen: Screen
 let remote: Remote
 let updater: Updater
 let video: Video
+let claude: Claude
 let lastTouch = 0 // last use of the Car Thing
 let afterQuit: (() => void) | null = null
 let quitting = false
@@ -118,7 +120,7 @@ function drawTray(): void {
   ]))
 }
 
-const status = (): DeviceStatus => ({ ...car.status, brightness: settings.brightness, autostart: hasAutostart(), version: app.getVersion(), remote: remote.status(), update: updater.status() })
+const status = (): DeviceStatus => ({ ...car.status, brightness: settings.brightness, autostart: hasAutostart(), version: app.getVersion(), remote: remote.status(), update: updater.status(), claude: claude.status() })
 
 function notify(body: string, click: () => void): void {
   if (!Notification.isSupported()) return
@@ -158,14 +160,21 @@ async function main(): Promise<void> {
       notify(`${name} wants to control this computer. Click to answer.`, openWindow)
     }
   })
+  const sendFrame = (jpeg: Buffer): void => { if (!remote.away) screen.frame(jpeg); if (remote.status().guests.some((g) => g.online)) remote.broadcast('cp-video-frame', jpeg.toString('base64')) }
   video = new Video({
     page: join(__dirname, 'capture.html'), preload: join(__dirname, 'capture.cjs'),
     send: (s) => { if (!remote.away) screen.send('cp-video', s); remote.broadcast('cp-video', s) },
-    frame: (jpeg) => { if (!remote.away) screen.frame(jpeg); if (remote.status().guests.some((g) => g.online)) remote.broadcast('cp-video-frame', jpeg.toString('base64')) },
+    frame: sendFrame,
     song: () => core.panel.song,
     own: () => BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId())
   })
+  claude = new Claude({
+    settings: settings.claude, save: saveSettings, icon, notify: (text) => notify(text, () => {}),
+    send: (s) => { if (!remote.away) screen.send('cp-claude', s); remote.broadcast('cp-claude', s) },
+    frame: sendFrame
+  })
   core = new Core({
+    claude: (m) => claude.receive(m),
     video: (m) => video.receive(m),
     send: (type, payload) => { if (!remote.away) screen.send(type, payload); remote.broadcast(type, payload) },
     openEditor: openWindow,
@@ -181,6 +190,7 @@ async function main(): Promise<void> {
         if (typeof change?.autostart === 'boolean') { setAutostart(change.autostart); drawTray() }
         if (change?.remote) await remote.command(change.remote)
         if (change?.update) await updater.command(change.update)
+        if (change?.claude) await claude.command(change.claude)
         if (change?.restart) await car.restartScreen()
         return status()
       }
@@ -219,7 +229,7 @@ else {
     if (!car) return
     e.preventDefault()
     // Give the Car Thing back, but do not wait long.
-    void Promise.race([car.stop(), new Promise((r) => setTimeout(r, 5000))]).catch(() => {}).then(() => { updater.stop(); remote.stop(); video.dispose(); screen.close(); core.stop(); afterQuit?.(); app.quit() })
+    void Promise.race([car.stop(), new Promise((r) => setTimeout(r, 5000))]).catch(() => {}).then(() => { updater.stop(); remote.stop(); video.dispose(); claude.dispose(); screen.close(); core.stop(); afterQuit?.(); app.quit() })
   })
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => app.quit())
   app.whenReady().then(main).catch((e) => { console.error(e); app.exit(1) })

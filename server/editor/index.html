@@ -26,10 +26,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; pa
 #device-bar .state { margin-right: auto; font-weight: 600; } #device-bar .state::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; background: var(--c); }
 #device-bar input[type=range] { width: 130px; margin: 0 0 0 8px; padding: 0; vertical-align: middle; accent-color: var(--hot); }
 #updates { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; padding: 12px 14px; } #updates summary { cursor: pointer; font-weight: 600; } #updates p { margin-top: 8px; } #updates .bad { color: var(--bad); } #updates .row > input { flex: 1; min-width: 180px; margin: 0; } #updates ol { margin: 6px 0 0 20px; color: var(--dim); font-size: 13.5px; } #updates a { color: var(--hot); }
-:is(#remote, #protect) { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } :is(#remote, #protect)[hidden] { display: none; }
-:is(#remote, #protect) summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } :is(#remote, #protect) .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
-:is(#remote, #protect) h3 { font-size: 15px; margin: 6px 0; } :is(#remote, #protect) p { margin: 6px 0; } :is(#remote, #protect) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } :is(#remote, #protect) .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
-:is(#remote, #protect) .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } :is(#remote, #protect) .bad { color: #ff6b5e; } :is(#remote, #protect) .dot { color: #59616d; } :is(#remote, #protect) .dot.on { color: #4cd787; }
+:is(#remote, #protect, #claude) { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } :is(#remote, #protect, #claude)[hidden] { display: none; }
+:is(#remote, #protect, #claude) summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } :is(#remote, #protect, #claude) .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
+:is(#remote, #protect, #claude) h3 { font-size: 15px; margin: 6px 0; } :is(#remote, #protect, #claude) p { margin: 6px 0; } :is(#remote, #protect, #claude) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } :is(#remote, #protect, #claude) .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
+:is(#remote, #protect, #claude) .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } :is(#remote, #protect, #claude) .bad { color: #ff6b5e; } :is(#remote, #protect, #claude) .dot { color: #59616d; } :is(#remote, #protect, #claude) .dot.on { color: #4cd787; }
 #notes { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
 #notes p { background: #2b2414; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
 /* Same shape as the Car Thing screen */
@@ -100,6 +100,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 <details id="remote" hidden></details>
 <details id="updates" hidden></details>
 <details id="protect"></details>
+<details id="claude" hidden></details>
 <div id="notes"></div>
 <main>
   <section>
@@ -152,6 +153,7 @@ const TYPES = {
   dial: ['Car Thing: open the mixer with a volume', { target: 'master' }, 'sliders-horizontal', 'Mixer'],
   page: ['Car Thing: go to a page', { page: 'next' }, 'layout-grid', 'Page'],
   music: ['Car Thing: open the music screen', {}, 'music', 'Music'],
+  claude: ['Car Thing: open a Claude chat', { chat: '' }, 'message-circle', 'Claude'],
   camera: ['Car Thing: open a camera', { camera: '' }, 'cctv', 'Cameras'],
   setvar: ['Set a variable', { name: '', mode: 'toggle', value: '' }, 'star', 'Variable'],
   macro: ['Run a macro', { macro: '', mode: 'times', times: 1 }, 'zap', 'Macro'],
@@ -165,7 +167,7 @@ const PRESETS = [
   ['Play / pause', { type: 'media', cmd: 'playpause' }, 'play', 'Play / pause'], ['Now playing', { type: 'nowplaying' }, 'music', 'Now playing'],
   ['Volume level', { type: 'volume', target: 'master' }, 'volume-2', 'Volume'], ['Mute', { type: 'mute', target: 'master' }, 'volume-x', 'Mute'], ['Microphone mute', { type: 'mute', target: 'mic' }, 'mic-off', 'Mic mute'],
   ['Next audio output', { type: 'output', device: 'next' }, 'headphones', 'Next output'], ['Lock', { type: 'system', cmd: 'lock' }, 'lock', 'Lock'],
-  ['Stock price', { type: 'stock', symbol: 'AAPL' }, 'none', 'AAPL $(stock_change:AAPL)'], ['Camera', { type: 'camera', camera: '' }, 'cctv', 'Cameras'],
+  ['Stock price', { type: 'stock', symbol: 'AAPL' }, 'none', 'AAPL $(stock_change:AAPL)'], ['Claude', { type: 'claude', chat: '' }, 'message-circle', 'Claude'], ['Camera', { type: 'camera', camera: '' }, 'cctv', 'Cameras'],
   ['Clock', { type: 'monitor', metric: 'clock' }, 'clock', 'Clock'], ['CPU load', { type: 'monitor', metric: 'cpu' }, 'cpu', 'CPU'], ['Memory use', { type: 'monitor', metric: 'ram' }, 'memory-stick', 'Memory'],
   ['GPU load', { type: 'monitor', metric: 'gpu' }, 'gpu', 'GPU'], ['CPU temperature', { type: 'monitor', metric: 'temp' }, 'thermometer', 'CPU temp'], ['Network speed', { type: 'monitor', metric: 'net' }, 'network', 'Network']
 ]
@@ -386,6 +388,7 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
       h('div', { className: 'row' }, select(a.mode, [['times', 'Run this many times'], ['loop', 'Loop until the next press']], (v) => { a.mode = v; redraw() }),
         a.mode === 'times' ? h('input', { type: 'number', min: 1, max: 1000, value: a.times, style: { width: '80px' }, 'aria-label': 'Times', oninput: (e) => { a.times = +e.target.value; changed(false) } }) : null,
         macroOf(a.macro) ? h('button', { onclick: () => showMacro(a.macro) }, 'Edit') : null)]
+    case 'claude': return [field('Chat', select(a.chat, [['', 'The list of chats'], ...(S.device?.claude.chats || []).map((c) => [c.id, c.name])], (v) => { a.chat = v; onpick(S.device?.claude.chats.find((c) => c.id === v)?.name || 'Claude', null); changed() }), S.device ? 'Add chats in "Claude chats" at the top of this page' : 'Only in the desktop app')]
     case 'camera': return [field('Camera', select(a.camera, [['', 'All cameras'], ...S.protect.cameras.map((c) => [c.id, c.name])], (v) => { a.camera = v; onpick(S.protect.cameras.find((c) => c.id === v)?.name || 'Cameras', null); changed() }), S.protect.state === 'off' ? 'Connect UniFi Protect at the top of this page first' : null)]
     case 'page': return [field('Page', select(a.page, [['next', 'Next page'], ['prev', 'Previous page'], ...cfg.pages.map((p) => [p.id, p.name])], (v) => { a.page = v; changed(false) }))]
     case 'setvar': return [field('Variable name', h('input', { value: a.name, maxLength: 30, spellcheck: false, placeholder: 'recording', oninput: (e) => { a.name = e.target.value.replace(/[^\p{L}\p{N}_-]/gu, '_'); changed(false) }, onchange: (e) => { e.target.value = a.name; drawSide() } }), 'Your own value. Show it or use it in rules. It is empty after a restart of the app.'),
@@ -519,7 +522,7 @@ function drawSide() {
   const label = h('textarea', { className: 'label', rows: 1, maxLength: 200, value: t.label, spellcheck: false, oninput: (e) => { t.label = e.target.value; changed() } })
   // A new function also sets the name and the icon, unless the user changed the name.
   const auto = (name, ic) => {
-    const known = [...Object.values(TYPES).map((x) => x[3]), ...PRESETS.map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), ...S.protect.cameras.map((x) => x.name), '']
+    const known = [...Object.values(TYPES).map((x) => x[3]), ...PRESETS.map((x) => x[3]), ...Object.values(CHOICES).flatMap((c) => Object.values(c[2]).map((x) => x[0])), ...S.audio.apps.map((x) => x.name), ...S.audio.outputs.map((x) => x.name), ...S.protect.cameras.map((x) => x.name), ...(S.device?.claude.chats || []).map((x) => x.name), '']
     if (!known.includes(t.label)) return
     if (name) t.label = label.value = name
     if (ic) { t.icon = ic; delete t.image }
@@ -693,6 +696,29 @@ function protectView(p) {
         ...(p.cameras.some((c) => c.ptz) ? [['flipX', 'Reverse left and right'], ['flipY', 'Reverse up and down']].map(([k, text]) => h('p', {}, h('label', {}, h('input', { type: 'checkbox', checked: p[k], onchange: (e) => set({ op: 'flip', x: p.flipX, y: p.flipY, [k === 'flipX' ? 'x' : 'y']: e.target.checked }) }), ' ' + text))) : []))))
 }
 
+// ---- Claude chats (desktop app only)
+let claudeDrawn = ''
+function claudeView(c, set) {
+  const box = $('claude'), key = JSON.stringify(c)
+  if (key === claudeDrawn || (claudeDrawn && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) return
+  claudeDrawn = key; box.hidden = false
+  const send = (x) => set({ claude: x }), link = h('input', { placeholder: 'https://claude.ai/chat/…', spellcheck: false, 'aria-label': 'Link to a chat' })
+  const add = () => { link.blur(); claudeDrawn = ''; send({ op: 'add', url: link.value }) }
+  link.onkeydown = (e) => { if (e.key === 'Enter') add() }
+  box.replaceChildren(
+    h('summary', {}, c.chats.length ? `Claude chats: ${c.chats.length}` : 'Claude chats'),
+    h('div', { className: 'cols' },
+      h('div', {},
+        ...c.chats.map((x) => h('div', { className: 'row' }, h('input', { value: x.name, maxLength: 60, 'aria-label': 'Name of the chat', onchange: (e) => { send({ op: 'rename', id: x.id, name: e.target.value }); e.target.blur() } }), h('button', { className: 'bad', onclick: () => send({ op: 'remove', id: x.id }) }, 'Remove'))),
+        h('div', { className: 'row' }, link, h('button', { onclick: add }, 'Add link')),
+        h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => send({ op: 'open' }) }, 'Open Claude'))),
+      h('div', {},
+        h('p', { className: 'hint' }, '1. Click "Open Claude" and sign in. If Google refuses the sign-in there, use your email address.'),
+        h('p', { className: 'hint' }, '2. Open a chat in that window, and select "Add this chat to the Car Thing" in its menu. Or paste the link of a chat here.'),
+        h('p', { className: 'hint' }, '3. Give a button the action "Car Thing: open a Claude chat".'),
+        h('p', { className: 'hint' }, 'The Car Thing shows the chat and can scroll it. It cannot send messages.'))))
+}
+
 // ---- updates (desktop app only)
 let updateDrawn = ''
 function updateView(u, version, set) {
@@ -737,6 +763,7 @@ function deviceBar() {
     S.device = d
     remoteView(d.remote, set)
     updateView(d.update, d.version, set)
+    claudeView(d.claude, set)
     state.textContent = d.message
     state.style.setProperty('--c', { ready: '#4cd787', working: '#ffb02e', waiting: '#59616d' }[d.state] || '#ff6b5e')
     if (document.activeElement !== range) range.value = d.brightness

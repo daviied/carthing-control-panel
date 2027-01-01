@@ -24,6 +24,7 @@ export type Action =
   | { type: 'dial'; target: Target }
   | { type: 'page'; page: string } // page id, "next", or "prev"
   | { type: 'music' }
+  | { type: 'claude'; chat: string } // chat id, or "" for the list
   | { type: 'camera'; camera: string } // camera id, or "" for all cameras
 
 /** If the live value matches, the button changes its look. A later rule wins over an earlier one. */
@@ -131,7 +132,7 @@ export interface ProtectStatus {
   cameras: Camera[]
 }
 /** A message to one screen: do this there */
-export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' | 'camera' }>; to: string | null }
+export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' | 'camera' | 'claude' }>; to: string | null }
 
 export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
@@ -158,6 +159,7 @@ export interface DeviceStatus {
   version: string
   remote: RemoteStatus
   update: UpdateStatus
+  claude: ClaudeStatus
 }
 
 export interface UpdateStatus {
@@ -198,6 +200,18 @@ export interface VideoState {
   whole?: boolean
   windows?: { id: string; name: string; image: string }[]
 }
+
+/** A Claude chat on the Car Thing */
+export interface ClaudeState {
+  state: 'off' | 'list' | 'loading' | 'on'
+  message?: string
+  id?: string
+  name?: string
+  /** The page stays at the newest text */
+  follow?: boolean
+  chats: { id: string; name: string }[]
+}
+export interface ClaudeStatus { chats: { id: string; name: string }[] }
 
 export interface Program { name: string; target: string }
 

@@ -3,6 +3,7 @@ import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, SLOTS, 
 import { view } from '../shared/vars'
 import { iconSvg } from '../shared/icons'
 import { buildCameras, forgetPresets, onCameras } from './cameras'
+import { claudeOpen, closeClaude, openClaude } from './claude'
 import { closeVideo, openVideo, videoOpen, videoTick } from './video'
 import './style.css'
 
@@ -347,6 +348,7 @@ document.addEventListener('keydown', (e) => {
   if (!own) return
   e.preventDefault()
   if (e.repeat) return
+  if (claudeOpen() && e.code !== 'Enter') { closeClaude(); if (!digit) return }
   if (videoOpen() && e.code !== 'Enter') { closeVideo(); if (!digit) return }
   if (digit) go(+digit[1] - 1)
   else if (e.code === 'KeyM') setMusic(!showMusic)
@@ -370,6 +372,7 @@ link.on('cp-state', (d) => {
 link.on('cp-do', ({ action: a, to }: ScreenAction) => {
   if (!config || (to && to !== me)) return
   if (a.type === 'music') { if (link.standalone) setMusic(true) }
+  else if (a.type === 'claude') { if (link.standalone) { closeVideo(); openClaude(a.chat) } }
   else if (a.type === 'camera') openCamera(a.camera)
   else if (a.type === 'dial') {
     const i = config.pages.map((p) => p.kind).indexOf('mixer')

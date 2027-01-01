@@ -230,7 +230,7 @@ export class Panel {
       case 'stopmacros': return this.stopMacros()
       case 'mute': return this.toggleMute(a.target)
       case 'level': return this.adjust(a.target, a.mode === 'set' ? a.value - (await this.level(a.target)).volume : a.mode === 'up' ? a.value : -a.value)
-      case 'dial': case 'page': case 'music': case 'camera': return this.onScreen({ action: a, to: from })
+      case 'dial': case 'page': case 'music': case 'camera': case 'claude': return this.onScreen({ action: a, to: from })
       case 'setvar': {
         if (!a.name) throw new Error('The variable has no name. Set it in the editor.')
         const old = this.state.vars[a.name] || '', value = expand(a.value, { state: this.state, song: this.song, tile })

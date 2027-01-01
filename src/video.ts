@@ -1,6 +1,7 @@
 import { link } from '#link'
 import { Song, VideoState } from '../shared/types'
 import { iconSvg } from '../shared/icons'
+import { showFrames } from './frames'
 
 interface Player { song: () => Song | null; position: () => number; toggle: () => void; seek: (s: number) => void }
 
@@ -107,22 +108,6 @@ link.on('cp-video', (s: VideoState) => {
   if (s.state === 'on' && before !== 'on') controls()
 })
 
-let drawing = Promise.resolve()
-link.onFrame((blob) => {
-  if (!box) return
-  // In sequence, or an older picture can replace a newer one.
-  drawing = drawing.then(async () => {
-    try {
-      const b = await createImageBitmap(blob)
-      if (box) {
-        const c = q('canvas') as HTMLCanvasElement
-        if (c.width !== b.width || c.height !== b.height) { c.width = b.width; c.height = b.height }
-        c.getContext('2d')!.drawImage(b, 0, 0)
-      }
-      b.close()
-    } catch { /* a damaged picture */ }
-    if (box) send('ack')
-  })
-})
+showFrames(() => (box ? (q('canvas') as HTMLCanvasElement) : null), () => { if (box) send('ack') })
 setInterval(() => { if (box) send('keep') }, 3000)
 link.onUp(() => { if (box) send('keep', { fresh: true }) })

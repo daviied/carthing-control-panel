@@ -41,6 +41,8 @@ jobs:
       - name: Test the copy of a video window
         run: sudo apt-get install -y openbox && xvfb-run -a -s '-screen 0 1280x1024x24' sh -c '(openbox &) ; sleep 2; node scripts/test-video.mjs /usr/bin/carthing-control-panel'
         timeout-minutes: 3
+      - run: xvfb-run -a node scripts/test-claude.mjs /usr/bin/carthing-control-panel
+        timeout-minutes: 3
       - name: Test real key input
         run: sudo modprobe uinput && sudo chmod 666 /dev/uinput && node scripts/test-keys.mjs
         timeout-minutes: 2
@@ -74,6 +76,8 @@ jobs:
       - run: node scripts/test-desktop.mjs "$env:APP"
         timeout-minutes: 3
       - run: node scripts/test-video.mjs "$env:APP"
+        timeout-minutes: 3
+      - run: node scripts/test-claude.mjs "$env:APP"
         timeout-minutes: 3
       - name: Test an update
         run: node scripts/test-update.mjs "$env:APP" v99-setup.exe "powershell -NoProfile -Command (Get-Item '$env:APP').VersionInfo.ProductVersion"
