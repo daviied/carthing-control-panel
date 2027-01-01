@@ -37,6 +37,13 @@ assert.deepEqual([vol.show, vol.steps], ['volume:Firefox', [[{ type: 'dial', tar
 assert.equal(mac.steps[0].length, 2); assert.equal(cpu.show, 'cpu'); assert.deepEqual(mute.rules, [{ name: 'mic_muted', op: 'is', value: 'yes', fill: true }])
 assert.equal(JSON.parse(readFileSync(cfgFile + '.v1', 'utf8')).version, 1)
 ok('client gets the config, and old buttons convert')
+{
+  const pages = (...keys) => keys.map((k, i) => ({ id: 'k' + i, name: 'P' + i, kind: 'grid', tiles: [], ...(k ? { keys: k } : {}) }))
+  const put = async (...k) => { await call('PUT', '/api/config', { ...cfg, pages: pages(...k) }); return (await (await call('GET', '/api/state')).json()).config.pages.map((p) => p.keys || '') }
+  assert.deepEqual(await put('', '', '12', '', '', '', '12', 'x9'), ['', '', '12', '', '', '23', '34', '13'])
+  assert.deepEqual(await put('12', '34'), ['', '34'])
+  await call('PUT', '/api/config', cfg); ok('each page has its own top button or pair of buttons')
+}
 
 const st = (await until(() => got.find((m) => m.type === 'cp-state' && m.payload.sys.cpu !== null && m.payload.sys.ram > 0 && m.payload.sys.rx !== null), 'sensors')).payload
 ok('sensors: ' + JSON.stringify(st.sys))

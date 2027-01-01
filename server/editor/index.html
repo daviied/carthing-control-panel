@@ -111,7 +111,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
     <div id="pagebar"></div>
     <div id="macros"></div>
     <p class="hint">Click an empty space to add a button. Drag a button to move it. Changes save immediately.</p>
-    <p class="hint" id="help">Car Thing: the four top buttons select a page. The dial changes the main volume, and a press mutes it. On a mixer page, tap a volume to use the dial for it.</p>
+    <p class="hint" id="help">Car Thing: the four top buttons select a page. Two top buttons together can open more pages: select the buttons beside the page type. The dial changes the main volume, and a press mutes it. On a mixer page, tap a volume to use the dial for it.</p>
   </section>
   <aside id="side"></aside>
 </main>
@@ -250,7 +250,7 @@ async function readLive() {
   for (const t of cur().tiles) { const b = $('grid').children[t.slot]; if (b?.firstChild?.className === 'top') paint(b, t) }
 }
 function drawPanel() {
-  $('tabs').replaceChildren(...cfg.pages.map((p, i) => h('button', { className: i === page ? 'on' : '', onclick: () => { page = i; sel = null; macroSel = null; draw() } }, p.name)),
+  $('tabs').replaceChildren(...cfg.pages.map((p, i) => h('button', { className: i === page ? 'on' : '', onclick: () => { page = i; sel = null; macroSel = null; draw() } }, p.name, ...(p.keys ? [h('small', {}, ` ${p.keys[0]}+${p.keys[1]}`)] : []))),
     ...(cfg.pages.length < S.maxPages ? [h('button', { onclick: addPage }, '+ Page')] : []))
   const g = $('grid')
   if (cur().kind !== 'grid') {
@@ -282,19 +282,22 @@ function add(slot) {
   cur().tiles.push(t); sel = t.id; draw(); changed(false)
 }
 function addPage() {
-  cfg.pages.push({ id: uid(), name: 'Page ' + (cfg.pages.length + 1), kind: 'grid', tiles: [] })
+  cfg.pages.push({ id: uid(), name: 'Page ' + (cfg.pages.length + 1), kind: 'grid', tiles: [], ...(cfg.pages.filter((p) => !p.keys).length > 3 ? { keys: S.pairs.find((k) => !cfg.pages.some((p) => p.keys === k)) } : {}) })
   page = cfg.pages.length - 1; sel = null; draw(); changed(false)
 }
 function drawPagebar() {
-  const p = cur()
+  const p = cur(), ones = cfg.pages.filter((x) => !x.keys)
   const move = (d) => { const [x] = cfg.pages.splice(page, 1); page += d; cfg.pages.splice(page, 0, x); draw(); changed(false) }
   $('pagebar').replaceChildren(
     h('input', { value: p.name, maxLength: 20, 'aria-label': 'Page name', oninput: (e) => { p.name = e.target.value; changed() } }),
     h('select', { style: { width: '150px' }, 'aria-label': 'Page type', onchange: (e) => { p.kind = e.target.value; sel = null; draw(); changed(false) } },
       h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page'), h('option', { value: 'cameras', selected: p.kind === 'cameras' }, 'Camera page'), h('option', { value: 'projects', selected: p.kind === 'projects' }, 'Project page (automatic)')),
+    h('select', { style: { width: '150px' }, 'aria-label': 'Top buttons', onchange: (e) => { if (e.target.value) p.keys = e.target.value; else delete p.keys; draw(); changed(false) } },
+      h('option', { value: '', selected: !p.keys, disabled: !!p.keys && ones.length > 3 }, p.keys ? 'One button' : `Button ${ones.indexOf(p) + 1}`),
+      ...S.pairs.map((k) => h('option', { value: k, selected: p.keys === k, disabled: (!p.keys && ones.length < 2) || cfg.pages.some((x) => x !== p && x.keys === k) }, `Buttons ${k[0]} + ${k[1]}`))),
     h('button', { disabled: page === 0, onclick: () => move(-1), 'aria-label': 'Move page left' }, '←'),
     h('button', { disabled: page === cfg.pages.length - 1, onclick: () => move(1), 'aria-label': 'Move page right' }, '→'),
-    h('button', { className: 'bad', disabled: cfg.pages.length === 1, onclick: () => { cfg.pages.splice(page, 1); page = Math.max(0, page - 1); sel = null; draw(); changed(false) } }, 'Delete page'),
+    h('button', { className: 'bad', disabled: cfg.pages.length === 1 || (!p.keys && ones.length === 1), onclick: () => { cfg.pages.splice(page, 1); page = Math.max(0, page - 1); sel = null; draw(); changed(false) } }, 'Delete page'),
     h('label', { style: { marginLeft: 'auto' } }, 'Dial step ', h('select', { style: { width: '75px' }, onchange: (e) => { cfg.dialStep = +e.target.value; changed(false) } },
       [1, 2, 3, 4, 5, 10].map((n) => h('option', { value: n, selected: cfg.dialStep === n }, n + '%')))))
 }
@@ -799,7 +802,8 @@ function claudeView(c, set) {
         h('p', { className: 'hint' }, '1. Click "Open Claude" and sign in. If Google refuses the sign-in there, use your email address.'),
         h('p', { className: 'hint' }, '2. Open a chat in that window, and select "Add this chat to the Car Thing" in its menu. Or paste the link of a chat here.'),
         h('p', { className: 'hint' }, '3. Give a button the action "Car Thing: open a Claude chat".'),
-        h('p', { className: 'hint' }, 'The Car Thing shows the chat and can scroll it. It cannot send messages.'))))
+        h('p', { className: 'hint' }, 'The Car Thing shows the chat and can scroll it. It cannot send messages.'),
+        h('p', { className: 'hint' }, 'Is text missing? Open the chat on the Car Thing, and then ', h('button', { onclick: () => send({ op: 'report' }) }, 'Save a page report'), ' The report has the structure of the page, but not your text. It goes to your Documents folder.'))))
 }
 
 // ---- updates (desktop app only)

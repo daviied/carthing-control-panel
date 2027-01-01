@@ -1,4 +1,4 @@
-import { Action, COLORS, Config, MAX_PAGES, Page, Rule, SLOTS, Tile } from './types'
+import { Action, COLORS, Config, MAX_PAGES, PAIRS, Page, Rule, SLOTS, Tile } from './types'
 
 const str = (v: unknown, max = 2000): string => (typeof v === 'string' ? v.slice(0, max) : '')
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T => (list.includes(v as T) ? (v as T) : list[0])
@@ -113,8 +113,13 @@ export function cleanConfig(raw: any): Config {
         ...(behavior.show === 'result' ? { command: str(t.command, 8000), every: int(t.every, 1, 3600, 10) } : {}), ...behavior
       })
     }
-    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: oneOf(p?.kind, ['grid', 'mixer', 'cameras', 'projects'] as const), tiles }
+    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: oneOf(p?.kind, ['grid', 'mixer', 'cameras', 'projects'] as const), ...(PAIRS.includes(p?.keys) ? { keys: p.keys } : {}), tiles }
   })
+  // Each page has its own button, or its own pair of buttons. There are only four buttons.
+  const pairs = new Set<string>()
+  for (const p of pages) if (p.keys) { if (pairs.has(p.keys)) delete p.keys; else pairs.add(p.keys) }
+  if (pages.every((p) => p.keys)) { pairs.delete(pages[0].keys!); delete pages[0].keys }
+  for (const p of pages.filter((x) => !x.keys).slice(4)) { p.keys = PAIRS.find((k) => !pairs.has(k))!; pairs.add(p.keys) }
   const names = new Set<string>()
   const macros = (Array.isArray(raw.macros) ? raw.macros : []).slice(0, 50).map((m: any, i: number) => {
     // Rules use the name, so each name must be different.

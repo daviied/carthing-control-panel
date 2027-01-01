@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'node:http'
 import { AddressInfo } from 'node:net'
-import { COLORS, DeviceStatus, MAX_PAGES, SLOTS } from '../shared/types'
+import { COLORS, DeviceStatus, MAX_PAGES, PAIRS, SLOTS } from '../shared/types'
 import { ICONS } from '../shared/icons'
 import { KEYS } from '../shared/keys'
 import { cleanAction, defaultConfig, preset } from '../shared/config'
@@ -57,7 +57,7 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
         const [audio, notes] = await Promise.all([
           panel.backend.audio().catch(() => panel.state.audio), panel.backend.notes().catch(() => [])
         ])
-        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS), vars: varList({ ...panel.state, audio }), device: desktop?.status() || null, protect: protect.status(), github: panel.github.status(), projects: panel.projects.status() })
+        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, pairs: PAIRS, keys: Object.keys(KEYS), vars: varList({ ...panel.state, audio }), device: desktop?.status() || null, protect: protect.status(), github: panel.github.status(), projects: panel.projects.status() })
       }
       if (desktop && route === 'GET /api/device') return json(200, desktop.status())
       if (desktop && route === 'POST /api/device') return json(200, await desktop.set(await body(req)))

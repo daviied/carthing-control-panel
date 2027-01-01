@@ -82,7 +82,7 @@ Read a Claude chat on the Car Thing while Claude writes.
 2. Open a chat in that window, and select **Add this chat to the Car Thing** in its menu. Or paste the link of a chat. Links to Claude Code sessions (`claude.ai/code/…`) work also.
 3. Give a button the action **Car Thing: open a Claude chat**. Select one chat, or the list of chats.
 
-The Car Thing shows only the text of the chat. Move it with a finger. The picture button shows the web page as it is. The view follows new text until you scroll up. The orange button goes back to the end.
+The Car Thing shows only the text that you and Claude wrote. The tasks of Claude show only as one line at the end while it works. Move the text with a finger: at the top, the app loads older text. **Short** shows only the last answer of Claude to each of your messages. This is not a new summary: the app only hides the text between. The picture button shows the web page as it is. The view follows new text until you scroll up. The orange button goes back to the end.
 
 - The Car Thing cannot send messages.
 - The app opens the normal web page of Claude, because there is no official interface for these chats. A change to the site can break this function.
@@ -149,6 +149,7 @@ Buttons from older versions convert automatically. A copy of the old config is i
 | Control | Function |
 |---|---|
 | Top buttons 1 to 4 | Select a page |
+| Two top buttons together | Open one of up to six more pages. Select the pair beside the page type in the editor |
 | Dial | Change the main volume. On a mixer page: change the selected volume |
 | Dial press | Mute the same volume |
 | Hold a button | Its Hold actions |

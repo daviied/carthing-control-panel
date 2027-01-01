@@ -178,6 +178,7 @@ async function main(): Promise<void> {
   claude = new Claude({
     settings: settings.claude, save: () => { saveSettings(); core.panel.projects.save() }, icon,
     auto: () => [1, 2, 3, 4, 5, 6].map((n) => { const c = core.panel.projects.chat(n - 1); return c && Object.defineProperty(c, 'id', { value: `auto${n}`, enumerable: false, configurable: true }) as typeof c & { id: string } }),
+    report: (text) => { const file = join(process.env.CONTROL_PANEL_EXTENSION || app.getPath('documents'), 'Car Thing Claude page report.txt'); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); if (!process.env.CONTROL_PANEL_EXTENSION) shell.showItemInFolder(file) },
     visit: (url, title) => core.panel.projects.visit(url, title), notify: (text) => notify(text, () => {}),
     text: (t) => { if (!remote.away) screen.send('cp-claude-text', t); remote.broadcast('cp-claude-text', t) },
     send: (s) => { if (!remote.away) screen.send('cp-claude', s); remote.broadcast('cp-claude', s) },

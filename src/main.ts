@@ -170,6 +170,9 @@ function message(text: string, button?: string): void {
   $('grid').appendChild(e)
 }
 
+/** The pages with one top button, as positions in the list */
+const single = (): number[] => config!.pages.map((_, i) => i).filter((i) => !config!.pages[i].keys)
+
 function render(): void {
   updaters = []
   const grid = $('grid'), tabs = $('tabs')
@@ -178,10 +181,12 @@ function render(): void {
   if (!config) { message('Connecting to your computer…'); return update() }
   page = Math.min(page, config.pages.length - 1)
   // Always four places, so each tab stays below its preset button.
-  for (let i = 0; i < 4; i++) {
-    const b = el('button', i === page && !showMusic && camera === null ? 'on' : '') as HTMLButtonElement
-    b.textContent = config.pages[i] ? config.pages[i].name : ''
-    b.disabled = !config.pages[i]
+  const keys = single(), pair = config.pages[page].keys || ''
+  for (let n = 0; n < 4; n++) {
+    const i = keys[n] ?? -1
+    const b = el('button', (i === page || pair.includes(String(n + 1))) && !showMusic && camera === null ? 'on' : '') as HTMLButtonElement
+    b.textContent = i < 0 ? '' : config.pages[i].name
+    b.disabled = i < 0
     b.onclick = () => go(i)
     tabs.appendChild(b)
   }
@@ -349,6 +354,34 @@ document.addEventListener('wheel', (e) => {
   const dir = e.deltaX ? Math.sign(e.deltaX) : -Math.sign(e.deltaY)
   if (dir) turn(dir)
 }, { passive: false })
+// Two top buttons together open a page also. The first button waits a moment if it can be part of a pair.
+const held: Record<string, number> = {}
+let waits: { key: string; timer: number } | null = null
+function goKey(key: string): void { const i = config ? single()[+key - 1] : undefined; if (i !== undefined) go(i) }
+function endWait(): void { if (!waits) return; clearTimeout(waits.timer); const { key } = waits; waits = null; goKey(key) }
+function topKey(key: string): void {
+  if (!config) return
+  const pages = config.pages
+  for (const other in held) {
+    const pair = [key, other].sort().join(''), i = pages.map((p) => p.keys).indexOf(pair)
+    if (other === key || i < 0 || Date.now() - held[other] > 5000) continue
+    if (waits) clearTimeout(waits.timer)
+    waits = null
+    go(i)
+    toast(pages[i].name, false)
+    return
+  }
+  held[key] = Date.now()
+  endWait()
+  if (pages.some((p) => !!p.keys && p.keys.includes(key))) waits = { key, timer: window.setTimeout(endWait, 180) }
+  else goKey(key)
+}
+document.addEventListener('keyup', (e) => {
+  const digit = /^Digit([1-4])$/.exec(e.code)
+  if (!digit) return
+  delete held[digit[1]]
+  if (waits && waits.key === digit[1]) endWait()
+})
 document.addEventListener('keydown', (e) => {
   const digit = /^Digit([1-4])$/.exec(e.code)
   const own = digit || e.code === 'Enter' || (link.standalone && (e.code === 'KeyM' || e.code === 'Escape'))
@@ -358,9 +391,9 @@ document.addEventListener('keydown', (e) => {
   if (buildOpen() && e.code !== 'Enter') { closeBuild(); if (!digit) return }
   if (claudeOpen() && e.code !== 'Enter') { closeClaude(); if (!digit) return }
   if (videoOpen() && e.code !== 'Enter') { closeVideo(); if (!digit) return }
-  if (digit) go(+digit[1] - 1)
+  if (digit) topKey(digit[1])
   else if (e.code === 'KeyM') setMusic(!showMusic)
-  else if (e.code === 'Escape') { if (camera !== null) closeCamera(); else if (showMusic) setMusic(false); else go(0) }
+  else if (e.code === 'Escape') { if (camera !== null) closeCamera(); else if (showMusic) setMusic(false); else goKey('1') }
   else if (videoToggle()) { /* the tab gets it */ }
   else if (showMusic) (document.querySelector('.play') as HTMLElement).click()
   else muteDial()

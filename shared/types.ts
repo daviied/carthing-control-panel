@@ -69,6 +69,8 @@ export interface Page {
   id: string
   name: string
   kind: 'grid' | 'mixer' | 'cameras' | 'projects'
+  /** Two top buttons, for example '12'. Pages without this use one top button each. */
+  keys?: string
   tiles: Tile[]
 }
 
@@ -235,13 +237,14 @@ export interface ClaudeState {
   chats: { id: string; name: string }[]
 }
 /** Text of a chat. It replaces all blocks from number "from" on. */
-export interface ClaudeText { from: number; blocks: ['u' | 'p' | 'h' | 'li' | 'code', string][]; busy: boolean }
+export interface ClaudeText { from: number; blocks: ['u' | 'p' | 'h' | 'li' | 'code' | 't', string][]; busy: boolean }
 export interface ClaudeStatus { chats: { id: string; name: string }[] }
 
 export interface Program { name: string; target: string }
 
 export const SLOTS = 12
-export const MAX_PAGES = 4
+export const PAIRS = ['12', '23', '34', '13', '24', '14']
+export const MAX_PAGES = 4 + PAIRS.length
 export const COLORS = ['#e8eaed', '#ff6b5e', '#ffb02e', '#e6df4c', '#4cd787', '#3cc8d8', '#6ea8ff', '#c58bff']
 
 export const levelOf = (a: AudioState, target: Target): Level | null =>
