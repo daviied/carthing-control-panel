@@ -1,7 +1,7 @@
 // Tests the cameras, the prices, and the GitHub builds with fake servers. It needs no console and no Internet.
 import { build } from 'esbuild'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import { fakeGitHub, fakeUnifi, fakeYahoo } from './fake-services.mjs'
 
 const dir = mkdtempSync(join(tmpdir(), 'cp-int-'))
 const yahoo = await fakeYahoo(), github = await fakeGitHub()
-Object.assign(process.env, { CONTROL_PANEL_CONFIG: join(dir, 'config.json'), CONTROL_PANEL_YAHOO_URL: yahoo.url, CONTROL_PANEL_GITHUB_URL: github.url })
+Object.assign(process.env, { CONTROL_PANEL_CONFIG: join(dir, 'config.json'), CONTROL_PANEL_YAHOO_URL: yahoo.url, CONTROL_PANEL_GITHUB_URL: github.url, CLAUDE_CONFIG_DIR: join(dir, 'claude') })
 await build({ stdin: { contents: "export { Core } from './server/core'; export { createIdentity } from './desktop/identity'; export { readQuote, symbolsOf } from './server/stocks'; export { readRuns } from './server/github'", resolveDir: '.', loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: join(dir, 'core.cjs'), loader: { '.html': 'text', '.svg': 'text' }, logLevel: 'error' })
 const { Core, createIdentity, readRuns } = createRequire(import.meta.url)(join(dir, 'core.cjs'))
 const unifi = await fakeUnifi(createIdentity(), Buffer.from([0xff, 0xd8, 1, 2, 0xff, 0xd9])), host = `127.0.0.1:${unifi.port}`
@@ -108,9 +108,9 @@ try {
   assert.equal(result(run1(1, 'completed', 'success'), run1(1, 'completed', 'failure')), 'Passed', 'the second run of a workflow is the result'); assert.equal(result(run1(1, 'completed', 'success'), run1(1, 'completed', 'failure', 'a')), 'Passed', 'older commits do not count')
   assert.equal(result(run1(1, 'queued')), 'Waiting'); assert.equal(result(run1(1, 'completed', 'cancelled')), 'Cancelled'); assert.equal(result(run1(1, 'completed', 'skipped')), 'Passed'); ok('one result for all workflows of a commit')
   github.got.runs = [run1(1, 'in_progress')]
-  const repo = async (name, slot) => ({ id: 'g' + slot, slot, label: '$(build_title:' + name + ')', icon: 'git-branch', color: '#e8eaed', ...(await api('POST', 'preset', { type: 'build', repo: name })).data })
+  const repo = async (name, slot) => ({ id: 'g' + slot, slot, label: '$(build_title:' + name + ')', icon: 'git-branch', color: '#e8eaed', ...(await api('POST', 'preset', { type: 'build', repo: name, view: 'page' })).data })
   config.pages[1].tiles = await Promise.all(['me/app@dev/x', 'me/secret'].map(repo)); const first = (await api('PUT', 'config', config)).data.pages[1].tiles[0]
-  assert.equal(first.steps[0][0].target, 'https://github.com/me/app'); assert.equal(first.hold[0].target, 'https://github.com/me/app/actions')
+  assert.deepEqual([first.steps[0][0], first.hold[0]], [{ type: 'build', repo: 'me/app@dev/x', view: 'page' }, { type: 'build', repo: 'me/app@dev/x', view: 'builds' }])
   const shown = await until(async () => { const x = await live(); return x.g0.value === 'Running' && x.g1.value === 'No access' && x }, 'builds'); assert.equal(shown.g0.label, 'Fix the door'); assert.equal(shown.g0.color, '#ffb02e')
   assert.ok(github.got.urls.some((u) => u.includes('/me/app/') && u.endsWith('&branch=dev%2Fx'))); const asked = github.got.urls.length; await new Promise((r) => setTimeout(r, 2200)); assert.equal(github.got.urls.length, asked); ok('shows a build, and asks slowly without a token')
   const gh = async (c) => (await api('POST', 'github', c)).data
@@ -121,6 +121,44 @@ try {
   if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'github.json')).mode & 0o777, 0o600); ok('a token shows private repositories, and stays secret')
   github.got.limit = true; await gh({ op: 'connect', token: github.TOKEN }); await until(async () => /too many/.test((await api('GET', 'github')).data.message), 'limit'); const before = github.got.urls.length; await new Promise((r) => setTimeout(r, 2200)); assert.equal(github.got.urls.length, before); assert.equal((await live()).g0.value, 'Failed'); ok('stops for a time when GitHub says "too many requests"')
   assert.equal((await gh({ op: 'remove' })).user, ''); assert.throws(() => readFileSync(join(dir, 'github.json')))
+  }
+
+  // ---- progress of a build, and automatic projects
+  {
+    const pause = () => new Promise((r) => setTimeout(r, 300)) // old connections close
+    core.stop(); github.got.limit = false
+    const ago = (s) => new Date(Date.now() - s * 1000).toISOString(), session = 'https://claude.ai/code/session_abc123'
+    const run = (id, status, conclusion, sha, from, to) => ({ id, workflow_id: 1, status, conclusion, head_sha: sha, head_branch: 'main', display_title: 'Paint the door', run_attempt: 1, run_started_at: ago(from), updated_at: ago(to), html_url: `https://github.com/me/app/actions/runs/${id}`, head_commit: { message: `Paint\n\nClaude-Session: ${session}` } })
+    github.got.runs = [run(9, 'in_progress', null, 'z', 60, 5), run(8, 'completed', 'success', 'y', 900, 700)]
+    github.got.jobs = [{ name: 'test', status: 'completed', conclusion: 'success', started_at: ago(60), completed_at: ago(30), steps: [{ name: 'a', status: 'completed', conclusion: 'success' }] },
+      { name: 'build', status: 'in_progress', started_at: ago(28), completed_at: null, steps: [{ name: 'Set up', status: 'completed', conclusion: 'success' }, { name: 'Compile', status: 'in_progress' }, { name: 'Pack', status: 'queued' }] }]
+    core = new Core({ send }); await core.start(); core.panel.backend.open = async (u) => { opened = u }; await pause()
+    let opened = ''
+    await api('POST', 'github', { op: 'connect', token: github.TOKEN })
+    sent = []; core.receive('cp-build', { op: 'open', repo: 'me/app' })
+    const v = await until(() => of('cp-build')[0], 'progress'); assert.equal(v.status, 'Running'); assert.equal(v.usual, 200); assert.ok(Math.abs(v.seconds - 60) < 3); assert.equal(v.branch, 'main')
+    assert.deepEqual(v.jobs.map((j) => [j.name, j.status, j.step, j.done, j.total]), [['test', 'Passed', '', 1, 1], ['build', 'Running', 'Compile', 1, 3]]); ok('shows jobs, steps, and the usual time of a build')
+    core.receive('cp-build', { op: 'page' }); await until(() => opened, 'page'); assert.equal(opened, 'https://github.com/me/app/actions/runs/9')
+    github.got.jobs[1].steps[1].status = 'completed'; github.got.jobs[1].steps[2].status = 'in_progress'; await until(() => of('cp-build').at(-1).jobs[1].step === 'Pack', 'next step'); core.receive('cp-build', { op: 'stop' }); const n = of('cp-build').length; await new Promise((r) => setTimeout(r, 4500)); assert.equal(of('cp-build').length, n); ok('follows the build, and stops with the view')
+
+    const projects = async (c) => (await api(c ? 'POST' : 'GET', 'projects', c)).data
+    github.got.repos = [{ full_name: 'me/app', pushed_at: ago(600) }, { full_name: 'me/old', pushed_at: ago(90000) }]
+    const code = join(dir, 'code', 'plain', 'src'); mkdirSync(code, { recursive: true }); mkdirSync(join(dir, 'code', 'plain', '.git')); writeFileSync(join(dir, 'code', 'plain', '.git', 'config'), '[core]\n\tbare = false\n[remote "origin"]\n\turl = git@github.com:me/plain.git\n\tfetch = x\n')
+    mkdirSync(join(dir, 'claude', 'projects', 'x'), { recursive: true }); writeFileSync(join(dir, 'claude', 'projects', 'x', 's.jsonl'), JSON.stringify({ type: 'user', cwd: code }) + '\n')
+    core.receive('cp-hello', {}); await new Promise((r) => setTimeout(r, 3500)); assert.deepEqual((await projects()).list, [], 'nothing without automatic buttons'); assert.equal((await projects()).on, false)
+    config.pages[2] = { ...config.pages[2], kind: 'projects' }; await api('PUT', 'config', config)
+    await until(async () => { const l = (await projects()).list; return l.length === 2 && l.every((p) => p.chat) }, 'projects')
+    const { list } = await projects(); assert.deepEqual(list.map((p) => p.repo), ['me/plain', 'me/app']); assert.equal(core.panel.projects.chat(1).url, session); assert.equal(core.panel.projects.chat(0).url, 'https://claude.ai/code/session_fromcommit'); ok('finds new pushes and local Claude Code folders, and connects their chats')
+    sent = []; await core.panel.pressTile('auto2:build', false, 'me'); assert.deepEqual(of('cp-do')[0].action, { type: 'build', repo: 'auto2', view: 'progress' }); await core.panel.pressTile('auto2:build', true); assert.equal(opened, 'https://github.com/me/app')
+    await core.panel.pressTile('auto1:chat'); assert.deepEqual(of('cp-do')[1].action, { type: 'claude', chat: 'auto1' }); await assert.rejects(core.panel.pressTile('auto5:build')); ok('the automatic buttons work')
+    const p = core.panel.projects
+    p.visit('https://github.com/torvalds/linux', 'x'); p.visit('https://example.com/a/b', 'x'); p.visit('https://claude.ai/settings/profile', 'x'); assert.equal((await projects()).list.length, 2)
+    p.visit('https://claude.ai/chat/1234-abcd', 'Plan the garden - Claude'); assert.deepEqual((await projects()).list[0], { ...(await projects()).list[0], name: 'Plan the garden', repo: '' }); p.visit(session, 'Door work - Claude'); assert.equal((await projects()).list[0].chat, 'Door work'); ok('a chat in the browser tab becomes a project')
+    await projects({ op: 'remove', id: 'me/plain' }); await new Promise((r) => setTimeout(r, 3500)); assert.ok(!(await projects()).list.some((x) => x.repo === 'me/plain')); ok('a removed project stays away until new work')
+    await projects({ op: 'keep', id: 'me/app', on: true }); core.stop()
+    const file = join(dir, 'projects.json'), d = JSON.parse(readFileSync(file)); d.list.forEach((x) => { x.used -= 90000e3; delete x.seen }); writeFileSync(file, JSON.stringify(d)); github.got.repos = []
+    writeFileSync(join(dir, 'claude', 'projects', 'x', 's.jsonl'), ''); core = new Core({ send }); await core.start(); await pause(); core.receive('cp-hello', {})
+    await until(async () => (await projects()).list.length === 1, 'end of a day'); assert.equal((await projects()).list[0].repo, 'me/app'); ok('forgets a project after one day, but keeps a marked one')
   }
   assert.equal((await protect({ op: 'remove' })).state, 'off'); assert.throws(() => readFileSync(file)); ok('removes the connection')
 } catch (e) { console.error(e); process.exitCode = 1 }

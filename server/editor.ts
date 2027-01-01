@@ -57,7 +57,7 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
         const [audio, notes] = await Promise.all([
           panel.backend.audio().catch(() => panel.state.audio), panel.backend.notes().catch(() => [])
         ])
-        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS), vars: varList({ ...panel.state, audio }), device: desktop?.status() || null, protect: protect.status(), github: panel.github.status() })
+        return json(200, { config: store.config, audio, notes, platform: process.platform, icons: ICONS, colors: COLORS, slots: SLOTS, maxPages: MAX_PAGES, keys: Object.keys(KEYS), vars: varList({ ...panel.state, audio }), device: desktop?.status() || null, protect: protect.status(), github: panel.github.status(), projects: panel.projects.status() })
       }
       if (desktop && route === 'GET /api/device') return json(200, desktop.status())
       if (desktop && route === 'POST /api/device') return json(200, await desktop.set(await body(req)))
@@ -65,6 +65,8 @@ export async function startEditor(store: Store, panel: Panel, onChange: () => vo
       if (route === 'POST /api/protect') return json(200, await protect.command(await body(req)))
       if (route === 'GET /api/github') return json(200, panel.github.status())
       if (route === 'POST /api/github') return json(200, await panel.github.command(await body(req)))
+      if (route === 'GET /api/projects') return json(200, panel.projects.status())
+      if (route === 'POST /api/projects') return json(200, panel.projects.command(await body(req)))
       if (route === 'GET /api/programs') {
         const list = await panel.backend.programs()
         return json(200, list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })))

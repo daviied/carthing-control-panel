@@ -1,6 +1,6 @@
 // Connects the browser to the Car Thing Control Panel app on this computer. It reads a tab only after
 // the user taps "Watch here" on the Car Thing. It sends nothing to other computers.
-let ws = null, port = null, retry = 0
+let ws = null, port = null, retry = 0, watch = false
 const say = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)) }
 
 function connect() {
@@ -30,8 +30,19 @@ async function find() {
   })(), 2000)))).flat()
 }
 
+/** Tells the app which Claude chat or GitHub repository is in front, if the user has automatic project buttons. No other pages. */
+async function visit() {
+  if (!watch) return
+  const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+  const url = /^https:\/\/(claude\.ai\/(chat|code)\/[\w-]+|github\.com\/[\w.-]+\/[\w.-]+)/.exec(t?.url || '')?.[0]
+  if (url) say({ op: 'visit', url, title: t.title || '' })
+}
+chrome.tabs.onActivated.addListener(() => void visit())
+chrome.tabs.onUpdated.addListener((_id, c) => { if (c.url || c.title) void visit() })
+
 async function receive(m) {
   switch (m.op) {
+    case 'ping': watch = !!m.watch; return visit()
     case 'find': return say({ op: 'found', n: m.n, videos: await find() })
     case 'use': {
       stop()

@@ -25,6 +25,7 @@ export type Action =
   | { type: 'page'; page: string } // page id, "next", or "prev"
   | { type: 'music' }
   | { type: 'claude'; chat: string } // chat id, or "" for the list
+  | { type: 'build'; repo: string; view: 'progress' | 'page' | 'builds' } // "owner/name", or "auto1" for the newest project
   | { type: 'camera'; camera: string } // camera id, or "" for all cameras
 
 /** If the live value matches, the button changes its look. A later rule wins over an earlier one. */
@@ -67,7 +68,7 @@ export interface Tile {
 export interface Page {
   id: string
   name: string
-  kind: 'grid' | 'mixer' | 'cameras'
+  kind: 'grid' | 'mixer' | 'cameras' | 'projects'
   tiles: Tile[]
 }
 
@@ -111,8 +112,16 @@ export interface PanelState {
   stocks: Record<string, Quote>
   /** "owner/name" or "owner/name@branch" to the last build on GitHub */
   builds: Record<string, Build>
+  /** The newest first */
+  projects: Project[]
 }
-export interface Build { status: 'Passed' | 'Failed' | 'Running' | 'Waiting' | 'Cancelled' | 'No builds' | 'No access'; title: string }
+/** Empty text = it has none */
+export interface Project { name: string; repo: string; chat: string }
+export interface ProjectStatus { on: boolean; days: number; list: (Project & { id: string; used: number; keep: boolean })[] }
+export interface BuildJob { name: string; status: string; step: string; done: number; total: number; seconds: number }
+/** The progress of one build. "usual" is the time of the last good build in seconds, or 0. */
+export interface BuildView { name: string; repo: string; branch: string; title: string; status: string; message: string; seconds: number; usual: number; part: number; jobs: BuildJob[] }
+export interface Build { status: 'Passed' | 'Failed' | 'Running' | 'Waiting' | 'Cancelled' | 'No builds' | 'No access'; title: string; session?: string }
 /** It never contains the token. */
 export interface GitHubStatus { user: string; message: string; repos: string[] }
 export interface Quote {
@@ -137,12 +146,12 @@ export interface ProtectStatus {
   cameras: Camera[]
 }
 /** A message to one screen: do this there */
-export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' | 'camera' | 'claude' }>; to: string | null }
+export interface ScreenAction { action: Extract<Action, { type: 'dial' | 'page' | 'music' | 'camera' | 'claude' | 'build' }>; to: string | null }
 
 export const EMPTY_STATE: PanelState = {
   audio: { master: null, mic: null, apps: [], outputs: [] },
   sys: { cpu: null, ram: null, gpu: null, temp: null, rx: null, tx: null },
-  steps: {}, results: {}, vars: {}, loops: [], stocks: {}, builds: {}
+  steps: {}, results: {}, vars: {}, loops: [], stocks: {}, builds: {}, projects: []
 }
 
 export interface Song {
@@ -221,8 +230,12 @@ export interface ClaudeState {
   name?: string
   /** The page stays at the newest text */
   follow?: boolean
+  /** Shows a picture of the page, not the text */
+  picture?: boolean
   chats: { id: string; name: string }[]
 }
+/** Text of a chat. It replaces all blocks from number "from" on. */
+export interface ClaudeText { from: number; blocks: ['u' | 'p' | 'h' | 'li' | 'code', string][]; busy: boolean }
 export interface ClaudeStatus { chats: { id: string; name: string }[] }
 
 export interface Program { name: string; target: string }

@@ -1,8 +1,9 @@
 import { BrowserWindow, Menu, session } from 'electron'
 import { randomBytes } from 'node:crypto'
-import { ClaudeState, ClaudeStatus } from '../shared/types'
+import { ClaudeState, ClaudeStatus, ClaudeText } from '../shared/types'
+import { Chat, readChat } from './claude-text'
 
-export interface ClaudeSettings { chats: { id: string; url: string; name: string; named?: boolean }[] }
+export interface ClaudeSettings { chats: { id: string; url: string; name: string; named?: boolean }[]; picture?: boolean }
 export const claudeDefaults = (): ClaudeSettings => ({ chats: [] })
 
 const SITE = process.env.CONTROL_PANEL_CLAUDE_URL || 'https://claude.ai'
@@ -12,11 +13,11 @@ const W = 736, H = 480 // less than 768, so the page uses its phone layout
 // The chat is in the largest area that scrolls.
 const AREA = `[document.scrollingElement, ...document.querySelectorAll('*')].filter((e) => e && e.scrollHeight > e.clientHeight + 40 && e.clientWidth > 300 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY))).sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0]`
 
-interface Options { settings: ClaudeSettings; save: () => void; send: (s: ClaudeState) => void; frame: (jpeg: Buffer) => void; icon: string; notify: (text: string) => void }
+interface Options { settings: ClaudeSettings; save: () => void; send: (s: ClaudeState) => void; text: (t: ClaudeText) => void; frame: (jpeg: Buffer) => void; icon: string; notify: (text: string) => void; auto: () => ({ id: string; url: string; name: string } | null)[]; visit: (url: string, title: string) => void }
 
 /**
  * Shows Claude chats on the Car Thing. There is no official interface for the chats of claude.ai, so this opens the
- * web page in a window of this app. The user signs in there. The Car Thing gets pictures of the page, and can only scroll.
+ * web page in a window of this app. The user signs in there. The Car Thing gets the text or pictures of the page, and can only scroll.
  */
 export class Claude {
   private main: BrowserWindow | null = null // to sign in and to select chats
@@ -30,14 +31,22 @@ export class Claude {
   private timers = [
     setInterval(() => { if (this.view && Date.now() - this.heard > 12000) this.stop() }, 2000),
     setInterval(() => { if (this.flying && Date.now() - this.sent > 2000) this.flying = 0; this.pump() }, 50),
-    setInterval(() => { if (this.follow && this.state.state === 'on') this.toEnd() }, 700)
+    setInterval(() => { if (this.follow && this.state.state === 'on') this.toEnd() }, 700),
+    setInterval(() => void this.read(), 400)
   ]
   private ready = false
+  private picture = false
+  private blocks: Chat['blocks'] = [] // the text on the Car Thing
+  private busy = false
+  private empty = 0 // since when the page has no text
+  private reading = false
 
   constructor(private o: Options) {}
 
-  status(): ClaudeStatus { return { chats: this.list() } }
-  private list(): { id: string; name: string }[] { return this.o.settings.chats.map(({ id, name }) => ({ id, name })) }
+  status(): ClaudeStatus { return { chats: this.o.settings.chats.map(({ id, name }) => ({ id, name })) } }
+  /** The chats of the user, and then the chats of the automatic projects */
+  private all(): ClaudeSettings['chats'] { const { chats } = this.o.settings; return [...chats, ...this.o.auto().flatMap((c) => (c && !chats.some((x) => x.url === c.url) ? c : []))] }
+  private list(): { id: string; name: string }[] { return this.all().map(({ id, name }) => ({ id, name })) }
 
   /** Accepts only pages of claude.ai. */
   private clean(url: unknown): string | null {
@@ -82,6 +91,7 @@ export class Claude {
     ]))
     // Sign-in services open in a small window. It uses the same rules.
     win.webContents.setWindowOpenHandler(({ url }) => (/^https:/.test(url) ? { action: 'allow', overrideBrowserWindowOptions: { width: 600, height: 750, autoHideMenuBar: true } } : { action: 'deny' }))
+    win.webContents.on('page-title-updated', (_e, title) => this.o.visit(win.webContents.getURL(), title))
     win.on('closed', () => { this.main = null })
     void win.loadURL(SITE).catch(() => {})
   }
@@ -93,7 +103,7 @@ export class Claude {
     this.heard = Date.now()
     switch (p?.op) {
       case 'open': {
-        const { chats } = this.o.settings, chat = chats.find((c) => c.id === p.id) || (!p.id && chats.length === 1 ? chats[0] : null)
+        const chats = this.all(), chat = chats.find((c) => c.id === p.id) || this.o.auto().find((c) => c?.id === p.id) || (!p.id && chats.length === 1 ? chats[0] : null)
         if (chat) return this.show(chat)
         this.close()
         return this.set({ state: 'list', message: chats.length ? '' : 'Add a chat first: open "Claude chats" in the editor on your computer.' })
@@ -108,9 +118,13 @@ export class Claude {
       }
       case 'end': this.follow = true; this.toEnd(); return this.tell()
       case 'reload': this.follow = true; this.view?.webContents.reload(); return
+      case 'picture':
+        this.picture = this.o.settings.picture = !!p.on
+        this.o.save()
+        return this.mode()
       case 'keep':
         if (p.fresh || this.state.state === 'off') this.o.send(this.state)
-        if (p.fresh) { this.flying = 0; this.view?.webContents.invalidate() }
+        if (p.fresh) { this.flying = 0; this.view?.webContents.invalidate(); this.blocks = []; void this.read(true) }
         return
       case 'stop': return this.stop()
     }
@@ -118,9 +132,47 @@ export class Claude {
   private tell(): void { if (this.state.state === 'on' && this.state.follow !== this.follow) this.set({ ...this.state, follow: this.follow }) }
   private toEnd(): void { void this.view?.webContents.executeJavaScript(`(() => { const e = ${AREA}; if (e) e.scrollTop = e.scrollHeight })()`).catch(() => {}) }
 
+  private mode(): void {
+    this.blocks = []
+    this.empty = Date.now()
+    if (this.state.state === 'on') this.set({ ...this.state, picture: this.picture })
+    this.view?.webContents.invalidate()
+    void this.read(true)
+  }
+  /** Sends only the text that is new. */
+  private async read(all = false): Promise<void> {
+    const wc = this.view?.webContents
+    if (!wc || this.picture || this.state.state !== 'on' || (this.reading && !all)) return
+    this.reading = true
+    try {
+      // A separate world: the scripts of the page do not see this.
+      const c = await wc.executeJavaScriptInIsolatedWorld(990, [{ code: `(${readChat})(${all})` }]) as Chat | null
+      if (this.view?.webContents !== wc || this.picture) return
+      if (c?.blocks.length) this.empty = 0
+      else if (c || this.empty) {
+        // If the site changes too much, show the picture.
+        if (!this.empty) this.empty = Date.now()
+        else if (Date.now() - this.empty > 12000) { this.picture = true; return this.mode() }
+      }
+      if (!c) return
+      // A very long chat: keep the end, and cut in large parts so that the start does not move each time.
+      const now = c.blocks.slice(Math.max(0, Math.ceil((c.blocks.length - 600) / 200) * 200)), old = this.blocks
+      let from = 0
+      while (from < now.length && from < old.length && now[from][0] === old[from][0] && now[from][1] === old[from][1]) from++
+      if (!all && from === now.length && from === old.length && c.busy === this.busy) return
+      this.blocks = now
+      this.busy = c.busy
+      if (all) from = 0
+      this.o.text({ from, blocks: now.slice(from), busy: c.busy })
+    } catch { /* the page loads now */ } finally { this.reading = false }
+  }
+
   private show(chat: ClaudeSettings['chats'][0]): void {
     this.close()
     this.follow = true
+    this.picture = !!this.o.settings.picture
+    this.blocks = []
+    this.empty = 0
     this.set({ state: 'loading', id: chat.id, name: chat.name })
     const win = this.view = new BrowserWindow({ show: false, width: W, height: H, useContentSize: true, webPreferences: { session: this.session(), offscreen: true, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } })
     const wc = win.webContents, current = (): boolean => this.view === win
@@ -128,7 +180,7 @@ export class Claude {
     wc.setFrameRate(15)
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
     wc.on('will-navigate', (e) => { if (new URL(e.url).origin !== new URL(SITE).origin) e.preventDefault() })
-    wc.on('paint', (_e, _dirty, image) => { if (current() && this.state.state === 'on') { this.image = image; this.pump() } })
+    wc.on('paint', (_e, _dirty, image) => { if (current() && this.picture && this.state.state === 'on') { this.image = image; this.pump() } })
     wc.on('page-title-updated', (_e, t) => {
       const name = this.title(t)
       if (!current() || chat.named || !name || /^claude$/i.test(name) || name === chat.name) return
@@ -140,7 +192,8 @@ export class Claude {
       if (!current()) return
       // The site opens its sign-in page if there is no session.
       if (/^\/(login|logout)/.test(new URL(wc.getURL()).pathname)) return this.fail('Sign in to Claude first: open "Claude chats" in the editor on your computer.')
-      if (this.state.state !== 'on') this.set({ ...this.state, state: 'on', follow: this.follow })
+      if (this.state.state !== 'on') this.set({ ...this.state, state: 'on', follow: this.follow, picture: this.picture })
+      void this.read(true)
       wc.invalidate()
     }
     wc.on('dom-ready', () => { void wc.insertCSS('::-webkit-scrollbar { width: 0 !important; height: 0 !important }').catch(() => {}) })

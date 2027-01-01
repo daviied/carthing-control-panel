@@ -9,7 +9,7 @@ const ORIGIN = 'chrome-extension://eilgkghodeajhahgeobkenllfkmilfbn'
 const FILES = ['manifest.json', 'background.js', 'page.js', 'icon.png']
 
 export interface TabVideo { id: string; name: string; image: string; playing: boolean; audible: boolean; size: number }
-interface Options { from: string; to: string; version: string; onFrame: (jpeg: Buffer) => void; onMessage: (m: any) => void; onChange: () => void }
+interface Options { from: string; to: string; version: string; onFrame: (jpeg: Buffer) => void; onMessage: (m: any) => void; onChange: () => void; watch: () => boolean; onVisit: (url: string, title: string) => void }
 
 /** The browser extension. It reads a video directly from a tab, so the tab can be behind other tabs. */
 export class Browser {
@@ -19,7 +19,9 @@ export class Browser {
   private active = 0
   private asked = new Map<number, (v: any[]) => void>()
   private reloaded = false
-  private ping = setInterval(() => { for (const c of this.clients.values()) c.send('{"op":"ping"}') }, 20000)
+  private ping = setInterval(() => { for (const c of this.clients.values()) c.send(this.hello()) }, 20000)
+  /** "watch" = tell the app which Claude chat or GitHub repository is in front */
+  private hello(): string { return JSON.stringify({ op: 'ping', watch: this.o.watch() }) }
 
   constructor(private o: Options) { if (existsSync(join(o.to, 'manifest.json'))) try { if (this.installed() !== o.version) this.copy() } catch (e) { console.warn('Extension:', (e as Error).message) } }
 
@@ -48,8 +50,10 @@ export class Browser {
           let m: any
           try { m = JSON.parse(String(d)) } catch { return }
           if (m?.op === 'found') this.asked.get(n)?.((Array.isArray(m.videos) ? m.videos : []).map((v: any) => ({ ...v, id: `tab:${n}:${v.id}` })))
+          else if (m?.op === 'visit') { if (this.o.watch()) this.o.onVisit(String(m.url), String(m.title)) }
           else if (this.active === n) this.o.onMessage(m)
         })
+        ws.send(this.hello())
         // After an app update the browser must read the new files. Only one time, or a second copy of the files gives a loop.
         if (url.searchParams.get('v') !== this.o.version && this.installed() === this.o.version && !this.reloaded) { this.reloaded = true; ws.send('{"op":"reload"}') }
         this.o.onChange()

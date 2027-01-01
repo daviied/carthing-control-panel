@@ -38,7 +38,9 @@ export function readVar(name: string, c: Ctx): string | number | null {
     return stock[1] ? (q.change === null ? null : Number(q.change.toFixed(2))) : q.price.toFixed(q.price < 1 ? 4 : 2)
   }
   const build = /^build(_title)?:(.+)$/.exec(name)
-  if (build) { const b = (c.state.builds || {})[build[2]]; return b ? (build[1] ? b.title : b.status) : null }
+  const own = /^(project|chat):([1-6])$/.exec(name)
+  if (own) { const p = (c.state.projects || [])[+own[2] - 1]; return p ? (own[1] === 'chat' ? p.chat : p.name) || null : null }
+  if (build) { const auto = /^auto([1-6])$/.exec(build[2]), b = (c.state.builds || {})[auto ? (c.state.projects || [])[+auto[1] - 1]?.repo || '' : build[2]]; return b ? (build[1] ? b.title : b.status) : null }
   if (/^macro:/.test(name)) return yes(c.state.loops.indexOf(name.slice(6)) >= 0)
   if (/^my:/.test(name)) { const v = c.state.vars[name.slice(3)]; return v === undefined ? null : v }
   switch (name) {
@@ -130,6 +132,8 @@ export function view(t: Tile, ctx: Ctx): View {
     const a = t.steps[0] && t.steps[0][0]
     v.off = !!a && (a.type === 'mute' || a.type === 'level') && !levelOf(c.state.audio, a.target)
   }
+  const first = t.steps[0] && t.steps[0][0], auto = first && (first.type === 'claude' ? first.chat : first.type === 'build' ? first.repo : '').match(/^auto([1-6])$/)
+  if (auto) { const p = (c.state.projects || [])[+auto[1] - 1]; v.off = !p || !(first!.type === 'claude' ? p.chat : p.repo) }
   v.label = expand(v.label, c)
   return v
 }

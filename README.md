@@ -62,7 +62,7 @@ There are two methods. The app selects the best one.
 2. In the browser, open `chrome://extensions` and set **Developer mode** to on.
 3. Click **Load unpacked** and select the folder **Car Thing browser extension**. Keep this folder. App updates also update it.
 
-The extension asks for access to all sites, because a video can be on each site. It looks at the tabs only after you tap **Watch here** or **Other window**, and sends the pictures only to this app.
+The extension asks for access to all sites, because a video can be on each site. It looks for videos only after you tap **Watch here** or **Other window**. If you use automatic projects, it also tells the app which Claude chat or GitHub repository is in the open tab. It sends data only to this app on your computer.
 
 **From a window** (all other programs, and Firefox). The app copies the window and cuts out the part that moves.
 
@@ -82,7 +82,7 @@ Read a Claude chat on the Car Thing while Claude writes.
 2. Open a chat in that window, and select **Add this chat to the Car Thing** in its menu. Or paste the link of a chat. Links to Claude Code sessions (`claude.ai/code/…`) work also.
 3. Give a button the action **Car Thing: open a Claude chat**. Select one chat, or the list of chats.
 
-On the Car Thing, move the text with a finger. The view follows new text until you scroll up. The orange button goes back to the end.
+The Car Thing shows only the text of the chat. Move it with a finger. The picture button shows the web page as it is. The view follows new text until you scroll up. The orange button goes back to the end.
 
 - The Car Thing cannot send messages.
 - The app opens the normal web page of Claude, because there is no official interface for these chats. A change to the site can break this function.
@@ -90,12 +90,26 @@ On the Car Thing, move the text with a finger. The view follows new text until y
 
 ## GitHub builds
 
-1. Add a button and select the preset **GitHub build**.
+1. Add a button and select a preset **GitHub build**: a press shows the progress on the Car Thing, or opens the repository on the computer.
 2. Type the repository as `owner/name`, or paste its web address. For one branch only, type `owner/name@branch`.
 
-The button shows **Passed** (green), **Failed** (red), **Running** or **Waiting** (orange). It shows one result for all GitHub Actions workflows of the newest commit. Press it to open the repository. Hold it to open the list of builds.
+The button shows **Passed** (green), **Failed** (red), **Running** or **Waiting** (orange). It shows one result for all GitHub Actions workflows of the newest commit. The progress view shows each job, its current step, and the time. It compares the time with the last good build. Hold the button for the second function: the repository page, or the list of builds.
 
 Public repositories work without a token, but GitHub permits only 60 requests each hour, so the status can be some minutes old. For private repositories and a faster status, open **GitHub builds** in the editor and add a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with the permission **Actions: Read-only**. The app keeps it in `github.json` in its data folder, not in the exported configuration.
+
+## Automatic projects
+
+Set the type of a page to **Project page (automatic)**. It shows the Claude chat and the GitHub build of the projects that you work on now, with the newest first. Your own buttons can also use `auto1` (the newest project) to `auto6`: see the presets **Newest project**.
+
+The app finds projects in these places:
+
+- **GitHub:** repositories with a new push. This needs the token from **GitHub builds**.
+- **Claude Code on this computer:** the folders of its sessions. The app reads only the folder name from the session files.
+- **The browser:** the Claude chat or your own GitHub repository in the open tab. This needs the browser extension.
+
+Claude Code on the web writes the link of its session in each commit. The app reads the newest commit, and connects that chat to the repository. Thus no command in Claude is necessary.
+
+A project goes away after one day without use (or 3 or 7 days). To change this, to keep a project, or to remove one, open **Projects** in the editor. All of this is off until a page or a button uses it.
 
 ## Cameras (UniFi Protect)
 

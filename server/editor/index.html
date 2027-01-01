@@ -26,10 +26,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; pa
 #device-bar .state { margin-right: auto; font-weight: 600; } #device-bar .state::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; background: var(--c); }
 #device-bar input[type=range] { width: 130px; margin: 0 0 0 8px; padding: 0; vertical-align: middle; accent-color: var(--hot); }
 #updates { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; padding: 12px 14px; } #updates summary { cursor: pointer; font-weight: 600; } #updates p { margin-top: 8px; } #updates .bad { color: var(--bad); } #updates .row > input { flex: 1; min-width: 180px; margin: 0; } #updates ol { margin: 6px 0 0 20px; color: var(--dim); font-size: 13.5px; } #updates a { color: var(--hot); }
-:is(#remote, #protect, #claude, #browser, #github) { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } :is(#remote, #protect, #claude, #browser, #github)[hidden] { display: none; }
-:is(#remote, #protect, #claude, #browser, #github) summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } :is(#remote, #protect, #claude, #browser, #github) .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
-:is(#remote, #protect, #claude, #browser, #github) h3 { font-size: 15px; margin: 6px 0; } :is(#remote, #protect, #claude, #browser, #github) p { margin: 6px 0; } :is(#remote, #protect, #claude, #browser, #github) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } :is(#remote, #protect, #claude, #browser, #github) .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
-:is(#remote, #protect, #claude, #browser, #github) .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } :is(#remote, #protect, #claude, #browser, #github) .bad { color: #ff6b5e; } :is(#remote, #protect, #claude, #browser, #github) .dot { color: #59616d; } :is(#remote, #protect, #claude, #browser, #github) .dot.on { color: #4cd787; }
+:is(#remote, #protect, #claude, #browser, #github, #projects) { max-width: 1240px; width: calc(100% - 40px); margin: 0 auto 12px; background: var(--tile); border-radius: 10px; } :is(#remote, #protect, #claude, #browser, #github, #projects)[hidden] { display: none; }
+:is(#remote, #protect, #claude, #browser, #github, #projects) summary { cursor: pointer; padding: 12px 14px; font-weight: 600; } :is(#remote, #protect, #claude, #browser, #github, #projects) .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 40px; padding: 2px 14px 16px; }
+:is(#remote, #protect, #claude, #browser, #github, #projects) h3 { font-size: 15px; margin: 6px 0; } :is(#remote, #protect, #claude, #browser, #github, #projects) p { margin: 6px 0; } :is(#remote, #protect, #claude, #browser, #github, #projects) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } :is(#remote, #protect, #claude, #browser, #github, #projects) .row > :first-child { flex: 1; min-width: 120px; margin: 0; }
+:is(#remote, #protect, #claude, #browser, #github, #projects) .code { font-size: 30px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; } :is(#remote, #protect, #claude, #browser, #github, #projects) .bad { color: #ff6b5e; } :is(#remote, #protect, #claude, #browser, #github, #projects) .dot { color: #59616d; } :is(#remote, #protect, #claude, #browser, #github, #projects) .dot.on { color: #4cd787; }
 #notes { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
 #notes p { background: #2b2414; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
 /* Same shape as the Car Thing screen */
@@ -100,6 +100,7 @@ div.f { margin-top: 13px; } div.f small { display: block; color: var(--dim); fon
 <details id="remote" hidden></details>
 <details id="updates" hidden></details>
 <details id="protect"></details>
+<details id="projects"></details>
 <details id="github"></details>
 <details id="browser" hidden></details>
 <details id="claude" hidden></details>
@@ -156,6 +157,7 @@ const TYPES = {
   page: ['Car Thing: go to a page', { page: 'next' }, 'layout-grid', 'Page'],
   music: ['Car Thing: open the music screen', {}, 'music', 'Music'],
   claude: ['Car Thing: open a Claude chat', { chat: '' }, 'message-circle', 'Claude'],
+  build: ['GitHub build: progress or page', { repo: '', view: 'progress' }, 'git-branch', 'Build'],
   camera: ['Car Thing: open a camera', { camera: '' }, 'cctv', 'Cameras'],
   setvar: ['Set a variable', { name: '', mode: 'toggle', value: '' }, 'star', 'Variable'],
   macro: ['Run a macro', { macro: '', mode: 'times', times: 1 }, 'zap', 'Macro'],
@@ -169,7 +171,8 @@ const PRESETS = [
   ['Play / pause', { type: 'media', cmd: 'playpause' }, 'play', 'Play / pause'], ['Now playing', { type: 'nowplaying' }, 'music', 'Now playing'],
   ['Volume level', { type: 'volume', target: 'master' }, 'volume-2', 'Volume'], ['Mute', { type: 'mute', target: 'master' }, 'volume-x', 'Mute'], ['Microphone mute', { type: 'mute', target: 'mic' }, 'mic-off', 'Mic mute'],
   ['Next audio output', { type: 'output', device: 'next' }, 'headphones', 'Next output'], ['Lock', { type: 'system', cmd: 'lock' }, 'lock', 'Lock'],
-  ['GitHub build', { type: 'build', repo: '' }, 'git-branch', 'Build'], ['Stock price', { type: 'stock', symbol: 'AAPL' }, 'none', 'AAPL $(stock_change:AAPL)'], ['Claude', { type: 'claude', chat: '' }, 'message-circle', 'Claude'], ['Camera', { type: 'camera', camera: '' }, 'cctv', 'Cameras'],
+  ['GitHub build: press shows the progress', { type: 'build', repo: '', view: 'progress' }, 'git-branch', 'Build'], ['GitHub build: press opens the page', { type: 'build', repo: '', view: 'page' }, 'git-branch', 'Build'],
+  ['Newest project: build', { type: 'build', repo: 'auto1', view: 'progress' }, 'git-branch', '$(project:1)'], ['Newest project: Claude chat', { type: 'claude', chat: 'auto1' }, 'message-circle', '$(chat:1)'], ['Stock price', { type: 'stock', symbol: 'AAPL' }, 'none', 'AAPL $(stock_change:AAPL)'], ['Claude', { type: 'claude', chat: '' }, 'message-circle', 'Claude'], ['Camera', { type: 'camera', camera: '' }, 'cctv', 'Cameras'],
   ['Clock', { type: 'monitor', metric: 'clock' }, 'clock', 'Clock'], ['CPU load', { type: 'monitor', metric: 'cpu' }, 'cpu', 'CPU'], ['Memory use', { type: 'monitor', metric: 'ram' }, 'memory-stick', 'Memory'],
   ['GPU load', { type: 'monitor', metric: 'gpu' }, 'gpu', 'GPU'], ['CPU temperature', { type: 'monitor', metric: 'temp' }, 'thermometer', 'CPU temp'], ['Network speed', { type: 'monitor', metric: 'net' }, 'network', 'Network']
 ]
@@ -235,7 +238,7 @@ function paint(b, t) {
   b.style.setProperty('--c', v.color)
   const [i, em] = b.firstChild.children, key = v.image ? t.image : v.icon
   if (b.icon !== key) { b.icon = key; i.innerHTML = v.image || key === 'none' ? '' : svg(key); if (v.image) i.append(h('img', { src: t.image, alt: '' })) }
-  em.textContent = v.value ?? ''; em.className = (v.value || '').length > 6 ? 'small' : ''
+  em.textContent = v.value ?? ''; em.className = (v.value || '').length > 6 || /[a-z]{5}/i.test(v.value || '') ? 'small' : ''
   b.children[1].textContent = v.label
   b.children[3].innerHTML = v.chart ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${v.chart}"/></svg>` : ''
   b.children[2].style.width = `${(v.bar || 0) * 100}%`
@@ -251,7 +254,7 @@ function drawPanel() {
     ...(cfg.pages.length < S.maxPages ? [h('button', { onclick: addPage }, '+ Page')] : []))
   const g = $('grid')
   if (cur().kind !== 'grid') {
-    g.replaceChildren(h('p', { className: 'hint', style: { gridColumn: '1 / 5', padding: '60px 20px', textAlign: 'center' } }, cur().kind === 'cameras' ? 'A camera page shows the cameras of UniFi Protect. Tap a camera to make it large and to move it.' : 'A mixer page shows the main volume, the microphone, and each app that plays audio. It fills itself.'))
+    g.replaceChildren(h('p', { className: 'hint', style: { gridColumn: '1 / 5', padding: '60px 20px', textAlign: 'center' } }, cur().kind === 'projects' ? 'A project page fills itself with the Claude chat and the GitHub build of each project that you work on. See "Projects" at the top of this page.' : cur().kind === 'cameras' ? 'A camera page shows the cameras of UniFi Protect. Tap a camera to make it large and to move it.' : 'A mixer page shows the main volume, the microphone, and each app that plays audio. It fills itself.'))
     return
   }
   g.replaceChildren(...Array.from({ length: S.slots }, (_, slot) => {
@@ -288,7 +291,7 @@ function drawPagebar() {
   $('pagebar').replaceChildren(
     h('input', { value: p.name, maxLength: 20, 'aria-label': 'Page name', oninput: (e) => { p.name = e.target.value; changed() } }),
     h('select', { style: { width: '150px' }, 'aria-label': 'Page type', onchange: (e) => { p.kind = e.target.value; sel = null; draw(); changed(false) } },
-      h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page'), h('option', { value: 'cameras', selected: p.kind === 'cameras' }, 'Camera page')),
+      h('option', { value: 'grid', selected: p.kind === 'grid' }, 'Button page'), h('option', { value: 'mixer', selected: p.kind === 'mixer' }, 'Mixer page'), h('option', { value: 'cameras', selected: p.kind === 'cameras' }, 'Camera page'), h('option', { value: 'projects', selected: p.kind === 'projects' }, 'Project page (automatic)')),
     h('button', { disabled: page === 0, onclick: () => move(-1), 'aria-label': 'Move page left' }, '←'),
     h('button', { disabled: page === cfg.pages.length - 1, onclick: () => move(1), 'aria-label': 'Move page right' }, '→'),
     h('button', { className: 'bad', disabled: cfg.pages.length === 1, onclick: () => { cfg.pages.splice(page, 1); page = Math.max(0, page - 1); sel = null; draw(); changed(false) } }, 'Delete page'),
@@ -390,7 +393,9 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
       h('div', { className: 'row' }, select(a.mode, [['times', 'Run this many times'], ['loop', 'Loop until the next press']], (v) => { a.mode = v; redraw() }),
         a.mode === 'times' ? h('input', { type: 'number', min: 1, max: 1000, value: a.times, style: { width: '80px' }, 'aria-label': 'Times', oninput: (e) => { a.times = +e.target.value; changed(false) } }) : null,
         macroOf(a.macro) ? h('button', { onclick: () => showMacro(a.macro) }, 'Edit') : null)]
-    case 'claude': return [field('Chat', select(a.chat, [['', 'The list of chats'], ...(S.device?.claude.chats || []).map((c) => [c.id, c.name])], (v) => { a.chat = v; onpick(S.device?.claude.chats.find((c) => c.id === v)?.name || 'Claude', null); changed() }), S.device ? 'Add chats in "Claude chats" at the top of this page' : 'Only in the desktop app')]
+    case 'build': return [repoList(), field('Repository', h('input', { value: a.repo, placeholder: 'owner/name', maxLength: 150, spellcheck: false, onchange: (e) => { a.repo = e.target.value = cleanRepo(e.target.value); changed() } }), 'owner/name. auto1 is your newest project, and auto2 is the next one.'),
+      field('Function', select(a.view, [['progress', 'Show the progress on the Car Thing'], ['page', 'Open the repository on the computer'], ['builds', 'Open the list of builds on the computer']], (v) => { a.view = v; changed(false) }))]
+    case 'claude': return [field('Chat', select(a.chat, [['', 'The list of chats'], ...AUTO.map((n) => ['auto' + n, n === 1 ? 'Automatic: newest project' : `Automatic: project ${n}`]), ...(S.device?.claude.chats || []).map((c) => [c.id, c.name])], (v) => { a.chat = v; onpick(/^auto/.test(v) ? `$(chat:${v[4]})` : S.device?.claude.chats.find((c) => c.id === v)?.name || 'Claude', null); changed() }), S.device ? 'Add chats in "Claude chats" at the top of this page' : 'Only in the desktop app')]
     case 'camera': return [field('Camera', select(a.camera, [['', 'All cameras'], ...S.protect.cameras.map((c) => [c.id, c.name])], (v) => { a.camera = v; onpick(S.protect.cameras.find((c) => c.id === v)?.name || 'Cameras', null); changed() }), S.protect.state === 'off' ? 'Connect UniFi Protect at the top of this page first' : null)]
     case 'page': return [field('Page', select(a.page, [['next', 'Next page'], ['prev', 'Previous page'], ...cfg.pages.map((p) => [p.id, p.name])], (v) => { a.page = v; changed(false) }))]
     case 'setvar': return [field('Variable name', h('input', { value: a.name, maxLength: 30, spellcheck: false, placeholder: 'recording', oninput: (e) => { a.name = e.target.value.replace(/[^\p{L}\p{N}_-]/gu, '_'); changed(false) }, onchange: (e) => { e.target.value = a.name; drawSide() } }), 'Your own value. Show it or use it in rules. It is empty after a restart of the app.'),
@@ -400,11 +405,14 @@ function actionFields(a, onpick = () => {}, onprogram = () => {}) {
     default: return []
   }
 }
+const AUTO = [1, 2, 3, 4, 5, 6]
+const repoList = () => h('datalist', { id: 'repos' }, [...AUTO.map((n) => 'auto' + n), ...S.github.repos].map((n) => h('option', { value: n })))
+const cleanRepo = (v) => v.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/^([^/@]+\/[^/@]+?)(\.git)?(\/[^@]*)?(@.*)?$/, '$1$4').replace(/[^\w./@-]/g, '')
 // Live values, and the variables that the actions of the user set
 const varOptions = () => {
   const mine = new Set([...cfg.pages.flatMap((p) => p.tiles).flatMap((t) => [...t.steps.flat(), ...t.hold]), ...cfg.macros.flatMap((m) => m.actions)].filter((a) => a.type === 'setvar' && a.name).map((a) => a.name))
   const stocks = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bstock(?:_change)?:([A-Za-z0-9.^=-]{1,20})/g)].map((m) => m[1].toUpperCase()))
-  const builds = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bbuild(?:_title)?:([\w.-]+\/[\w.-]+(?:@[\w./-]+)?)/g)].map((m) => m[1]))
+  const builds = new Set([...JSON.stringify([cfg.pages, cfg.macros]).matchAll(/\bbuild(?:_title)?:(auto[1-6]|[\w.-]+\/[\w.-]+(?:@[\w./-]+)?)/g)].map((m) => m[1]))
   return [...S.vars, ...[...builds].flatMap((n) => [['build:' + n, `GitHub build: ${n}`], ['build_title:' + n, `GitHub commit: ${n}`]]), ...[...stocks].flatMap((n) => [['stock:' + n, `Stock price: ${n}`], ['stock_change:' + n, `Stock change today, percent: ${n}`]]), ...[...mine].map((n) => ['my:' + n, 'Variable: ' + n]), ...cfg.macros.map((m) => ['macro:' + m.name, `Macro loop runs: ${m.name} (yes / no)`])]
 }
 const colorRow = (value, onpick, none) => h('div', { className: 'colors' },
@@ -571,16 +579,16 @@ function drawSide() {
     section('look', 'Display', true,
       field('Text', label), h('div', { className: 'row tight' }, insert, check('big', 'Large')),
       field('Shows', select(t.show, [['', 'Only the text and icon'], ['song', 'Song and album art'], ['stock:', 'Stock price…'], ['build:', 'GitHub build…'], ...varOptions()], (v) => { t.show = v; if (v === 'result') { t.command ??= ''; t.every ??= 10 } redraw() }), 'It does not have to match the actions below'),
-      ...(t.show.startsWith('build:') ? [h('datalist', { id: 'repos' }, S.github.repos.map((n) => h('option', { value: n }))), field('Repository', h('input', { value: t.show.slice(6), placeholder: 'owner/name', maxLength: 150, spellcheck: false, onchange: (e) => {
-        const old = t.show.slice(6), now = e.target.value.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/^([^/@]+\/[^/@]+?)(\.git)?(\/[^@]*)?(@.*)?$/, '$1$4').replace(/[^\w./@-]/g, '')
-        const page = (n) => `https://github.com/${n.split('@')[0]}`, short = (n) => n.split('@')[0].split('/')[1] || 'Build'
+      ...(t.show.startsWith('build:') ? [repoList(), field('Repository', h('input', { value: t.show.slice(6), placeholder: 'owner/name', maxLength: 150, spellcheck: false, onchange: (e) => {
+        const old = t.show.slice(6), now = cleanRepo(e.target.value)
+        const page = (n) => `https://github.com/${n.split('@')[0]}`, short = (n) => /^auto\d$/.test(n) ? `$(project:${n[4]})` : n.split('@')[0].split('/')[1] || 'Build'
         // The text, the rules, and the web pages of the preset use the repository also.
         t.show = 'build:' + now
         if (!t.label || t.label === short(old)) t.label = short(now)
         for (const x of t.rules) for (const k of ['build:', 'build_title:']) if (x.name === k + old) x.name = k + now
-        for (const a of [...t.steps.flat(), ...t.hold]) if (a.type === 'open') for (const end of ['', '/actions']) if (a.target === page(old) + end) a.target = page(now) + end
+        for (const a of [...t.steps.flat(), ...t.hold]) if (a.type === 'build' && a.repo === old) a.repo = now; else if (a.type === 'open') for (const end of ['', '/actions']) if (a.target === page(old) + end) a.target = page(now) + end
         redraw()
-      } }), 'owner/name, or the web address of the repository. For one branch only: owner/name@branch. A private repository needs a token: see "GitHub" at the top of this page.')] : []),
+      } }), 'owner/name, or the web address of the repository. For one branch only: owner/name@branch. auto1 is your newest project. A private repository needs a token: see "GitHub" at the top of this page.')] : []),
       ...(t.show.startsWith('stock:') ? [field('Symbol', h('input', { value: t.show.slice(6), placeholder: 'AAPL', maxLength: 20, spellcheck: false, onchange: (e) => {
         const old = t.show.slice(6), now = e.target.value.toUpperCase().replace(/[^A-Z0-9.^=-]/g, '')
         // The text, the rules, and the web page of the preset use the symbol also.
@@ -707,6 +715,29 @@ function protectView(p) {
           : h('p', { className: 'hint' }, 'To show the cameras, change the type of a page to "Camera page", or give a button the action "Car Thing: open a camera".'),
         form ? h('p', { className: 'hint' }, 'The password is in a file on this computer that only your user can read. It is not in the exported config.') : null,
         ...(p.cameras.some((c) => c.ptz) ? [['flipX', 'Reverse left and right'], ['flipY', 'Reverse up and down']].map(([k, text]) => h('p', {}, h('label', {}, h('input', { type: 'checkbox', checked: p[k], onchange: (e) => set({ op: 'flip', x: p.flipX, y: p.flipY, [k === 'flipX' ? 'x' : 'y']: e.target.checked }) }), ' ' + text))) : []))))
+}
+
+// ---- automatic projects
+let projectsDrawn = ''
+function projectsView(p) {
+  const key = JSON.stringify(p)
+  if (key === projectsDrawn) return
+  projectsDrawn = key
+  const set = async (c) => { try { projectsView(await api('POST', 'projects', c)) } catch (e) { $('status').textContent = e.message } }
+  const age = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'now' : m < 90 ? `${m} minutes ago` : `${Math.round(m / 60)} hours ago` }
+  $('projects').replaceChildren(
+    h('summary', {}, p.on ? `Projects: ${p.list.length}` : 'Automatic projects'),
+    h('div', { className: 'cols' },
+      h('div', {},
+        ...(p.on ? p.list.length ? p.list.map((x, i) => h('div', { className: 'row' }, h('span', {}, h('b', {}, `${i + 1}. ${x.name}`), h('br'), h('span', { className: 'sub' }, [x.repo, x.chat && `chat: ${x.chat}`, age(x.used)].filter(Boolean).join(' · '))),
+          h('label', {}, h('input', { type: 'checkbox', checked: x.keep, onchange: (e) => set({ op: 'keep', id: x.id, on: e.target.checked }) }), ' Keep'), h('button', { className: 'bad', onclick: () => set({ op: 'remove', id: x.id }) }, 'Remove'))) : [h('p', {}, 'No projects now.')] : [h('p', {}, 'This is off. To start it, set a page to "Project page (automatic)", or use a preset "Newest project".')]),
+        field('Remove a project after', select(String(p.days), [['1', '1 day without use'], ['3', '3 days without use'], ['7', '7 days without use']], (v) => set({ op: 'days', days: +v })))),
+      h('div', {},
+        h('p', { className: 'hint' }, 'The app finds the projects that you work on:'),
+        h('p', { className: 'hint' }, '• Repositories with a new push. This needs the GitHub token below.'),
+        h('p', { className: 'hint' }, '• Folders where Claude Code works on this computer.'),
+        h('p', { className: 'hint' }, '• The Claude chat or your GitHub repository in the open browser tab. This needs the browser extension.'),
+        h('p', { className: 'hint' }, 'Claude Code on the web writes its session link in each commit. The app uses it to connect the chat to the repository.'))))
 }
 
 // ---- GitHub
@@ -840,6 +871,8 @@ try {
   draw()
   protectView(S.protect)
   githubView(S.github)
+  projectsView(S.projects)
+  setInterval(async () => { if (!document.hidden && !$('projects').contains(document.activeElement)) projectsView(await api('GET', 'projects').catch(() => S.projects)) }, 4000)
   setInterval(async () => { if (S.protect.state !== 'off' && !protectBusy && !protectEdit && !document.hidden && !$('protect').contains(document.activeElement)) protectView(await api('GET', 'protect').catch(() => S.protect)) }, 5000)
   readLive(); setInterval(readLive, 1500)
   if (S.device) { deviceBar(); $('help').textContent += ' The fifth button opens the music screen. The back button closes it.' }

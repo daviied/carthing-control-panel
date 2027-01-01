@@ -35,7 +35,7 @@ const child = spawn(app, [...(process.argv[2] ? [] : ['dist-desktop/app']), '--n
 for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d })
 const sizeOf = (b) => { for (let i = 2; i < b.length;) { const m = b[i + 1]; if (m >= 0xc0 && m <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + b.readUInt16BE(i + 2) } }
 let chrome, folder
-const open = (url) => spawn(process.env.CHROME, ['--no-sandbox', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${join(dir, 'chrome')}`, `--load-extension=${folder}`, '--autoplay-policy=no-user-gesture-required', url], { stdio: 'ignore' })
+const open = (url) => spawn(process.env.CHROME, ['--no-sandbox', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${join(dir, 'chrome')}`, `--load-extension=${folder}`, '--autoplay-policy=no-user-gesture-required', '--proxy-server=direct://', '--host-resolver-rules=MAP claude.ai 127.0.0.1:1', url], { stdio: 'ignore' })
 try {
   const url = (await until(() => /editor: (\S+)/.exec(out), 'app start'))[1], wsUrl = url.replace('http', 'ws').replace('localhost', '127.0.0.1')
   const device = async (change) => (await fetch(url + '/api/device', { headers: { 'x-control-panel': '1' }, ...(change ? { method: 'POST', body: JSON.stringify(change) } : {}) })).json()
@@ -59,6 +59,11 @@ try {
   say('seek', { to: 2 }); await until(() => Math.abs(state.media.position - 2) < 0.2 && frames.length > n, 'seek'); say('toggle'); await until(() => state.media.playing, 'play'); ok('pause, seek, and play go to the tab')
   say('list'); await until(() => state.state === 'list', 'list'); assert.equal(state.windows[0].name, 'Test clip - YouTube'); assert.match(state.windows[0].image, /^data:image\/jpeg/); ok('shows the tab first in the list')
   say('use', { id: state.windows[0].id }); await until(() => state.state === 'on' && state.media, 'use')
+  // The address of an open Claude chat goes to the app, but only if there are automatic buttons.
+  const call = async (path, method = 'GET', body) => (await fetch(`${url}/api/${path}`, { method, headers: { 'x-control-panel': '1' }, body: body && JSON.stringify(body) })).json()
+  open('https://claude.ai/chat/first-chat-1'); await sleep(2000); assert.equal((await call('projects')).list.length, 0)
+  const { config } = await call('state'); config.pages[1].kind = 'projects'; await call('config', 'PUT', config)
+  const found = await until(async () => (await call('projects')).list[0], 'chat of the tab', 30000); assert.equal(found.id, 'https://claude.ai/chat/first-chat-1'); ok('tells the app which Claude chat is open')
   say('stop'); await until(() => state.state === 'off', 'stop'); await sleep(300); const e = frames.length; await sleep(800); assert.equal(frames.length, e)
   say('start'); await until(() => state.state === 'on', 'start again'); chrome.kill(); await until(() => state.state === 'off' && /closed/.test(state.message), 'browser closed'); ok('stops with the screen and with the browser')
 } catch (e) { console.error(e); process.exitCode = 1 }

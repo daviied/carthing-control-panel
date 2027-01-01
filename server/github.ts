@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { Build, Config, GitHubStatus } from '../shared/types'
+import { Build, BuildJob, BuildView, Config, GitHubStatus } from '../shared/types'
 
 /** The repositories that the buttons and the macros use, as "owner/name" or "owner/name@branch" */
 export const reposOf = (c: Config): string[] =>
@@ -14,7 +14,25 @@ export function readRuns(d: any): Build {
   const seen = new Set<unknown>(), runs = all.filter((r) => r.head_sha === all[0].head_sha && !seen.has(r.workflow_id) && seen.add(r.workflow_id))
   const some = (...list: string[]): boolean => runs.some((r) => list.includes(r.status === 'completed' ? r.conclusion : r.status))
   const status = some('failure', 'timed_out', 'startup_failure') ? 'Failed' : some('in_progress') ? 'Running' : some('queued', 'waiting', 'requested', 'pending', 'action_required') ? 'Waiting' : some('cancelled') ? 'Cancelled' : 'Passed'
-  return { status, title: String(all[0].display_title || '').slice(0, 200) }
+  const session = SESSION.exec(String(all[0].head_commit?.message || ''))?.[0]
+  return { status, title: String(all[0].display_title || '').slice(0, 200), ...(session ? { session } : {}) }
+}
+const SESSION = /https:\/\/claude\.ai\/code\/session_\w+/
+const word = (r: any): string => (r.status === 'completed' ? ({ success: 'Passed', failure: 'Failed', timed_out: 'Failed', startup_failure: 'Failed', cancelled: 'Cancelled', skipped: 'Skipped', neutral: 'Passed' } as Record<string, string>)[r.conclusion] || 'Passed' : r.status === 'in_progress' ? 'Running' : 'Waiting')
+const span = (a: unknown, b: unknown): number => Math.max(0, Math.round(((b ? Date.parse(String(b)) : Date.now()) - Date.parse(String(a))) / 1000) || 0)
+
+/** All jobs of the newest commit, for the progress view */
+export function readProgress(d: any, jobs: any[]): Omit<BuildView, 'name' | 'repo' | 'message'> & { runs: any[]; url: string } {
+  const all: any[] = Array.isArray(d?.workflow_runs) ? d.workflow_runs : [], seen = new Set<unknown>()
+  const runs = all.filter((r) => r.head_sha === all[0].head_sha && !seen.has(r.workflow_id) && seen.add(r.workflow_id)), { status, title } = readRuns(d)
+  const list: BuildJob[] = jobs.map((j) => {
+    const steps: any[] = Array.isArray(j.steps) ? j.steps : [], step = steps.find((s) => (word(j) === 'Failed' ? s.conclusion === 'failure' : s.status === 'in_progress'))
+    return { name: String(j.name).slice(0, 100), status: word(j), step: String(step?.name || '').slice(0, 100), done: steps.filter((s) => s.status === 'completed').length, total: steps.length, seconds: j.status === 'queued' || j.conclusion === 'skipped' ? 0 : span(j.started_at, j.completed_at) }
+  })
+  const active = runs.some((r) => r.status !== 'completed'), from = runs.map((r) => r.run_started_at).sort()[0], to = runs.map((r) => r.updated_at).sort().pop()
+  const usual = Math.max(0, ...runs.map((r) => { const o = all.find((x) => x.workflow_id === r.workflow_id && x.id !== r.id && x.conclusion === 'success'); return o ? span(o.run_started_at, o.updated_at) : 0 }))
+  const sum = (k: 'done' | 'total'): number => list.reduce((n, j) => n + Math.max(j[k], k === 'total' ? 1 : j.status === 'Passed' ? 1 : 0), 0)
+  return { status, title, branch: String(all[0]?.head_branch || ''), seconds: runs.length ? span(from, active ? null : to) : 0, usual: active ? usual : 0, part: list.length ? sum('done') / sum('total') : 0, jobs: list, runs, url: String(runs.find((r) => word(r) === 'Failed')?.html_url || runs[0]?.html_url || '') }
 }
 
 /** The state of GitHub Actions. Public repositories work without a token, but GitHub permits only 60 requests each hour. */
@@ -25,6 +43,10 @@ export class GitHub {
   private repos: string[] = []
   private known = new Map<string, { at: number; tag: string }>()
   private pause = 0
+  private left = 60
+  private finished = new Map<string, any[]>() // jobs of completed runs
+  /** Repositories of the automatic projects */
+  more: () => string[] = () => []
   private base = process.env.CONTROL_PANEL_GITHUB_URL || 'https://api.github.com'
 
   /** The token is not in config.json, because users export and share that file. */
@@ -61,7 +83,7 @@ export class GitHub {
 
   async refresh(): Promise<void> {
     if (Date.now() < this.pause) return
-    const names = reposOf(this.config())
+    const names = [...new Set([...reposOf(this.config()), ...this.more()])]
     for (const n of Object.keys(this.builds)) if (!names.includes(n)) { delete this.builds[n]; this.known.delete(n) }
     for (const n of names) {
       const old = this.known.get(n), active = /Running|Waiting/.test(this.builds[n]?.status || '')
@@ -89,6 +111,50 @@ export class GitHub {
         now.tag = r.headers.get('etag') || ''
       } catch (e) { console.warn(`GitHub, ${n}:`, (e as Error).message) } // keep the last status
     }
+  }
+  build(repo: string): Build | undefined { return this.builds[repo] }
+  /** Repositories of the user with their last push. This needs a token. */
+  async pushed(): Promise<{ repo: string; at: number }[]> {
+    if (!this.token || Date.now() < this.pause) return []
+    try {
+      const r = await this.get('/user/repos?sort=pushed&per_page=20&affiliation=owner,collaborator')
+      return r.ok ? (await r.json() as any[]).map((x) => ({ repo: String(x.full_name), at: Date.parse(x.pushed_at) || 0 })) : []
+    } catch { return [] }
+  }
+  /** The Claude Code session in the newest commits, for a repository without builds */
+  async session(repo: string): Promise<string | undefined> {
+    if (Date.now() < this.pause) return
+    try { const r = await this.get(`/repos/${repo}/commits?per_page=5`); return r.ok ? (await r.json() as any[]).map((c) => SESSION.exec(String(c.commit?.message || ''))?.[0]).find(Boolean) : undefined } catch { return }
+  }
+  /** Seconds to the next look at a build in the progress view */
+  wait(active: boolean): number { return this.token ? (active ? 4 : 15) : this.left > 25 ? 20 : 90 }
+
+  async progress(n: string): Promise<{ view: BuildView; url: string }> {
+    const [repo, branch] = [n.split('@')[0], n.split('@').slice(1).join('@')]
+    const fail = (message: string): { view: BuildView; url: string } => ({ url: `https://github.com/${repo}/actions`, view: { name: '', repo, branch, title: '', status: '', message, seconds: 0, usual: 0, part: 0, jobs: [] } })
+    if (!repo.includes('/')) return fail('No repository is set')
+    if (Date.now() < this.pause) return fail(this.message)
+    const read = async (path: string): Promise<any> => {
+      const r = await this.get(path)
+      this.left = Number(r.headers.get('x-ratelimit-remaining') ?? this.left)
+      if (r.status === 403 && this.left === 0) { this.pause = Math.max(Date.now() + 60000, Number(r.headers.get('x-ratelimit-reset')) * 1000 || 0); this.message = 'GitHub got too many requests. ' + (this.token ? '' : 'Add a token in the editor.'); throw new Error(this.message) }
+      if (r.status === 403 || r.status === 404 || r.status === 401) throw new Error('No access. A private repository needs a token in the editor.')
+      if (!r.ok) throw new Error(`GitHub answered with code ${r.status}`)
+      return r.json()
+    }
+    try {
+      const d = await read(`/repos/${repo}/actions/runs?per_page=30${branch ? '&branch=' + encodeURIComponent(branch) : ''}`), { runs } = readProgress(d, [])
+      if (this.builds[n]) this.set(n, readRuns(d))
+      const jobs = (await Promise.all(runs.slice(0, 5).map(async (r) => {
+        const key = `${r.id}:${r.run_attempt}`, old = this.finished.get(key)
+        if (old) return old
+        const list = (await read(`/repos/${repo}/actions/runs/${Number(r.id)}/jobs?per_page=50`)).jobs || []
+        if (r.status === 'completed') { if (this.finished.size > 50) this.finished.clear(); this.finished.set(key, list) }
+        return list
+      }))).flat()
+      const { runs: _, url, ...v } = readProgress(d, jobs)
+      return { url: url || `https://github.com/${repo}/actions`, view: { name: '', repo, message: '', ...v } }
+    } catch (e) { return fail(/fetch failed|abort|timeout/i.test((e as Error).message) ? 'GitHub does not answer' : (e as Error).message) }
   }
   private set(n: string, b: Build): void { this.builds[n] = b; this.onState() }
 }

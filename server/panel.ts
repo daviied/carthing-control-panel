@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { Action, AudioState, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, Song, Target, targetName } from '../shared/types'
 import { expand } from '../shared/vars'
 import { Backend } from './platform/types'
+import { autoOf, projectTiles, usesAuto } from '../shared/projects'
 import { GitHub } from './github'
+import { Projects } from './projects'
 import { Stocks } from './stocks'
 import { output } from './platform/run'
 
@@ -27,6 +29,7 @@ export class Panel {
   private loops = new Map<string, AbortController>()
   private stocks = new Stocks(() => this.config(), this.state.stocks, () => this.onState())
   github: GitHub
+  projects: Projects
   private timers: NodeJS.Timeout[] = []
   private wanted = new Map<Target, number>()
   private sending = new Set<Target>()
@@ -35,7 +38,10 @@ export class Panel {
   private lastNet: { rx: number; tx: number; at: number } | null = null
   private busy = new Set<string>()
 
-  constructor(public backend: Backend, public config: () => Config, private onState: () => void, private onScreen: (a: ScreenAction) => void, private onError: (e: Error) => void, folder: string) { this.github = new GitHub(join(folder, 'github.json'), () => this.config(), this.state.builds, () => this.onState()) }
+  constructor(public backend: Backend, public config: () => Config, private onState: () => void, private onScreen: (a: ScreenAction) => void, private onError: (e: Error) => void, folder: string) { this.github = new GitHub(join(folder, 'github.json'), () => this.config(), this.state.builds, () => this.onState())
+    this.projects = new Projects(join(folder, 'projects.json'), () => usesAuto(this.config()), this.github, (l) => { this.state.projects = l; this.onState() })
+    this.github.more = () => this.projects.repos()
+  }
 
   start(): void {
     if (this.timers.length) return
@@ -52,6 +58,7 @@ export class Panel {
     every(2000, 'sys', () => this.refreshSys())
     every(5000, 'slow', () => this.refreshSlow())
     every(500, 'commands', async () => this.refreshCommands())
+    every(3000, 'projects', () => this.projects.refresh())
     every(1000, 'github', () => this.github.refresh())
     every(1000, 'stocks', () => this.stocks.refresh())
   }
@@ -152,9 +159,12 @@ export class Panel {
     }
   }
 
+  /** "auto1" to the repository of the newest project */
+  repo(name: string): string { const n = autoOf(name); return n === null ? name : this.state.projects[n]?.repo || '' }
+
   /** A press runs the next step. "from" is the screen, for actions that change the screen. */
   async pressTile(id: string, hold = false, from: string | null = null): Promise<string | void> {
-    const tile = this.config().pages.flatMap((p) => p.tiles).find((t) => t.id === id)
+    const tile = [...this.config().pages.flatMap((p) => p.tiles), ...projectTiles(this.state.projects)].find((t) => t.id === id)
     if (!tile) throw new Error('This button does not exist now')
     if (hold) return this.runList(tile.hold, from, id)
     const now = (this.state.steps[id] || 0) % tile.steps.length
@@ -222,7 +232,19 @@ export class Panel {
   /** Runs one action. Can return a short message for the user. */
   private async runAction(a: Action, run: Run): Promise<string | void> {
     const b = this.backend, { from, tile } = run
+    const auto = a.type === 'claude' ? autoOf(a.chat) : a.type === 'build' ? autoOf(a.repo) : null
+    if (auto !== null) {
+      const p = this.state.projects[auto]
+      if (!p || !(a.type === 'claude' ? p.chat : p.repo)) throw new Error('There is no project here now')
+      this.projects.used(auto)
+    }
     switch (a.type) {
+      case 'build': {
+        if (a.view === 'progress') return this.onScreen({ action: a, to: from })
+        const repo = this.repo(a.repo).split('@')[0]
+        if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('No repository is set. Set it in the editor.')
+        return b.open(`https://github.com/${repo}${a.view === 'builds' ? '/actions' : ''}`)
+      }
       case 'media': return b.media(a.cmd)
       case 'hotkey': return b.hotkey(a.keys)
       case 'text': return b.text(expand(a.text, { state: this.state, song: this.song, tile }))

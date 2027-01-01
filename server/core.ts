@@ -31,6 +31,7 @@ export class Core {
   private song: Song | null = null
   private art: { url: string; data: string | null } = { url: '', data: null }
   private reading = false
+  private build: { name: string; url: string; heard: number; timer?: NodeJS.Timeout } | null = null
 
   constructor(private o: CoreOptions) {
     this.protect = new Protect(join(dirname(this.store.file), 'protect.json'), () => this.sendCameras())
@@ -53,6 +54,8 @@ export class Core {
 
   stop(): void {
     clearTimeout(this.idle)
+    clearTimeout(this.build?.timer)
+    this.build = null
     clearInterval(this.musicTimer)
     this.editor?.server.close()
     this.editor?.server.closeAllConnections()
@@ -94,6 +97,24 @@ export class Core {
       clearInterval(this.musicTimer)
       this.musicTimer = undefined
     }, 25000)
+  }
+
+  /** Sends the progress of a build while the screen shows it. */
+  private watchBuild(name: string): void {
+    clearTimeout(this.build?.timer)
+    const job = this.build = { name, url: '', heard: Date.now() } as NonNullable<Core['build']>
+    // An automatic name can change to a different project, but the open view must not.
+    const repo = this.panel.repo(name)
+    const look = async (): Promise<void> => {
+      if (this.build !== job) return
+      if (Date.now() - job.heard > 12000) { this.build = null; return }
+      const { view, url } = await this.panel.github.progress(repo)
+      if (this.build !== job) return
+      job.url = url
+      this.o.send('cp-build', { ...view, name })
+      job.timer = setTimeout(look, this.panel.github.wait(/Running|Waiting/.test(view.status)) * 1000)
+    }
+    void look()
   }
 
   private async readMusic(): Promise<void> {
@@ -144,6 +165,14 @@ export class Core {
       case 'cp-cam-open': return void this.attempt(async () => this.o.send('cp-cam-presets', { id: String(p?.id), presets: await this.protect.presets(p?.id) }))
       case 'cp-video': return this.o.video?.(p)
       case 'cp-claude': return this.o.claude?.(p)
+      case 'cp-build': {
+        const name = String(p?.repo || '').slice(0, 150)
+        if (p?.op === 'open' || (p?.op === 'keep' && this.build?.name !== name)) return this.watchBuild(name)
+        if (p?.op === 'keep' && this.build) this.build.heard = Date.now()
+        else if (p?.op === 'stop') { clearTimeout(this.build?.timer); this.build = null }
+        else if (p?.op === 'page' && /^https:\/\/github\.com\//.test(this.build?.url || '')) { const { url } = this.build!; return void this.attempt(async () => { await panel.backend.open(url); return 'The build is open on your computer' }) }
+        return
+      }
       case 'cp-ptz': return void this.attempt(() => this.protect.ptz(p))
       case 'cp-seek': {
         const s = Number(p?.seconds)

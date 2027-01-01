@@ -165,7 +165,7 @@ async function main(): Promise<void> {
   const sendFrame = (jpeg: Buffer): void => { if (!remote.away) screen.frame(jpeg); if (remote.status().guests.some((g) => g.online)) remote.broadcast('cp-video-frame', jpeg.toString('base64')) }
   browser = new Browser({
     from: join(__dirname, 'extension'), to: join(process.env.CONTROL_PANEL_EXTENSION || app.getPath('documents'), 'Car Thing browser extension'), version: app.getVersion(),
-    onFrame: sendFrame, onMessage: (m) => video.fromTab(m), onChange: drawTray
+    onFrame: sendFrame, onMessage: (m) => video.fromTab(m), watch: () => core.panel.projects.on, onVisit: (url, title) => core.panel.projects.visit(url, title), onChange: drawTray
   })
   video = new Video({
     browser, settings: settings.video, save: saveSettings,
@@ -176,7 +176,10 @@ async function main(): Promise<void> {
     own: () => BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId())
   })
   claude = new Claude({
-    settings: settings.claude, save: saveSettings, icon, notify: (text) => notify(text, () => {}),
+    settings: settings.claude, save: () => { saveSettings(); core.panel.projects.save() }, icon,
+    auto: () => [1, 2, 3, 4, 5, 6].map((n) => { const c = core.panel.projects.chat(n - 1); return c && Object.defineProperty(c, 'id', { value: `auto${n}`, enumerable: false, configurable: true }) as typeof c & { id: string } }),
+    visit: (url, title) => core.panel.projects.visit(url, title), notify: (text) => notify(text, () => {}),
+    text: (t) => { if (!remote.away) screen.send('cp-claude-text', t); remote.broadcast('cp-claude-text', t) },
     send: (s) => { if (!remote.away) screen.send('cp-claude', s); remote.broadcast('cp-claude', s) },
     frame: sendFrame
   })

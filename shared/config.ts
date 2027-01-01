@@ -28,6 +28,7 @@ export function cleanAction(a: any): Action | null {
     case 'stopmacros': return { type: 'stopmacros' }
     case 'music': return { type: 'music' }
     case 'claude': return { type: 'claude', chat: str(a.chat, 40) }
+    case 'build': return { type: 'build', repo: str(a.repo, 150), view: oneOf(a.view, ['progress', 'page', 'builds'] as const) }
     case 'camera': return { type: 'camera', camera: str(a.camera, 64) }
     default: return null
   }
@@ -54,10 +55,10 @@ export function preset(a: any): Behavior | null {
       return b
     }
     case 'build': {
-      const n = str(a.repo, 150), name = `build:${n}`, page = `https://github.com/${n.split('@')[0]}`
+      const n = str(a.repo, 150), name = `build:${n}`, progress = a.view === 'progress'
       b.show = name
-      b.steps = [[{ type: 'open', target: page }]]
-      b.hold = [{ type: 'open', target: page + '/actions' }]
+      b.steps = [[{ type: 'build', repo: n, view: progress ? 'progress' : 'page' }]]
+      b.hold = [{ type: 'build', repo: n, view: progress ? 'page' : 'builds' }]
       b.rules = [{ name, op: 'is', value: 'Passed', color: COLORS[4] }, { name, op: 'is', value: 'Failed', color: COLORS[1], fill: true }, { name, op: 'is', value: 'Running', color: COLORS[2] }, { name, op: 'is', value: 'Waiting', color: COLORS[2] }]
       return b
     }
@@ -112,7 +113,7 @@ export function cleanConfig(raw: any): Config {
         ...(behavior.show === 'result' ? { command: str(t.command, 8000), every: int(t.every, 1, 3600, 10) } : {}), ...behavior
       })
     }
-    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: oneOf(p?.kind, ['grid', 'mixer', 'cameras'] as const), tiles }
+    return { id: uid(p?.id), name: str(p?.name, 20) || `Page ${i + 1}`, kind: oneOf(p?.kind, ['grid', 'mixer', 'cameras', 'projects'] as const), tiles }
   })
   const names = new Set<string>()
   const macros = (Array.isArray(raw.macros) ? raw.macros : []).slice(0, 50).map((m: any, i: number) => {

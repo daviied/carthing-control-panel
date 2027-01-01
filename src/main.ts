@@ -2,6 +2,8 @@ import { link } from '#link'
 import { COLORS, Config, EMPTY_STATE, levelOf, PanelState, ScreenAction, SLOTS, Song, Target, targetName, Tile } from '../shared/types'
 import { view } from '../shared/vars'
 import { iconSvg } from '../shared/icons'
+import { projectTiles } from '../shared/projects'
+import { buildOpen, closeBuild, openBuild } from './build'
 import { buildCameras, forgetPresets, onCameras } from './cameras'
 import { claudeOpen, closeClaude, openClaude } from './claude'
 import { closeVideo, openVideo, videoOpen, videoTick, videoToggle } from './video'
@@ -96,7 +98,7 @@ function buildTile(t: Tile, mixer: boolean): HTMLElement {
     b.style.setProperty('--c', v.color)
     setText(label, ask ? 'Tap again' : v.label)
     setText(value, v.value || '')
-    value.className = 'value' + ((v.value || '').length > 6 ? ' small' : '')
+    value.className = 'value' + ((v.value || '').length > 6 || /[a-z]{5}/i.test(v.value || '') ? ' small' : '')
     if (points.getAttribute('points') !== (v.chart || '')) points.setAttribute('points', v.chart || '')
     bar.style.display = v.bar === null ? 'none' : ''
     bar.style.transform = `scaleX(${v.bar || 0})`
@@ -148,7 +150,11 @@ function mixerTiles(): Tile[] {
   for (const a of state.audio.apps) list.push(t('app:' + a.name, 'app-window', COLORS[4 + (list.length % 4)], list.length))
   return list.slice(0, SLOTS)
 }
-const mixerSignature = (): string => (!showMusic && camera === null && config!.pages[page].kind === 'mixer' ? mixerTiles().map((t) => t.id).join('|') : '')
+// These pages change their buttons without a change of the configuration.
+const mixerSignature = (): string => {
+  const kind = !showMusic && camera === null ? config!.pages[page].kind : ''
+  return kind === 'mixer' || kind === 'projects' ? kind + (kind === 'mixer' ? mixerTiles() : projectTiles(state.projects || [])).map((t) => t.id).join('|') : ''
+}
 
 function message(text: string, button?: string): void {
   const e = el('div', 'empty')
@@ -191,9 +197,10 @@ function render(): void {
   if (p.kind !== 'mixer') dial = 'master'
   mixerKey = mixerSignature()
   if (p.kind === 'cameras') { buildCameras(grid, '', openCamera, null); return update() }
-  const tiles = p.kind === 'mixer' ? mixerTiles() : p.tiles
+  const tiles = p.kind === 'mixer' ? mixerTiles() : p.kind === 'projects' ? projectTiles(state.projects || []) : p.tiles
   tiles.forEach((t) => grid.appendChild(buildTile(t, p.kind === 'mixer')))
-  if (!tiles.length) message('This page has no buttons.', 'Open the editor on your computer')
+  if (!tiles.length && p.kind === 'projects') message('No projects now. Work with Claude Code or push to GitHub, and the buttons show here.')
+  else if (!tiles.length) message('This page has no buttons.', 'Open the editor on your computer')
   update()
 }
 
@@ -348,6 +355,7 @@ document.addEventListener('keydown', (e) => {
   if (!own) return
   e.preventDefault()
   if (e.repeat) return
+  if (buildOpen() && e.code !== 'Enter') { closeBuild(); if (!digit) return }
   if (claudeOpen() && e.code !== 'Enter') { closeClaude(); if (!digit) return }
   if (videoOpen() && e.code !== 'Enter') { closeVideo(); if (!digit) return }
   if (digit) go(+digit[1] - 1)
@@ -374,6 +382,7 @@ link.on('cp-do', ({ action: a, to }: ScreenAction) => {
   if (!config || (to && to !== me)) return
   if (a.type === 'music') { if (link.standalone) setMusic(true) }
   else if (a.type === 'claude') { if (link.standalone) { closeVideo(); openClaude(a.chat) } }
+  else if (a.type === 'build') { closeVideo(); closeClaude(); openBuild(a.repo) }
   else if (a.type === 'camera') openCamera(a.camera)
   else if (a.type === 'dial') {
     const i = config.pages.map((p) => p.kind).indexOf('mixer')
